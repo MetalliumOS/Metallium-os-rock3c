@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 // Metal OS boot code and exception vectors (AArch64, QEMU virt).
 
 // Stack, zeroed .bss, FP enabled, exception vectors: for the image at the address it now runs at.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 //! Input driver (role 14): virtio-input over PCI (keyboard and pointer), polled.
 //!
 //! The device writes 8-byte events (`type`, `code`, `value`, little endian) into buffers the

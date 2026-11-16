@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
 /* The kernel is a position-independent executable (ET_DYN) linked at the address QEMU loads it at, 0x40080000 (boot.S
    has the same number). boot.S applies the R_AARCH64_RELATIVE relocations and, in kaslr.rs / boot.S, moves the image to a
    random place in RAM. The image is linked read-write-execute in one piece: RAM is mapped with one set of attributes. */

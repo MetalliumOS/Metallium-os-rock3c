@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 //! Display: the virtio-gpu driver (role 12) and the conductor's drawing test.
 //!
 //! The driver owns the device. Its DMA reach is limited by the kernel's IOMMU to its queue page,
