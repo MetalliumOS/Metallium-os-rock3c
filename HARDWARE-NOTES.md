@@ -1,3 +1,5 @@
+> **Note (2026-11-16):** the GUI described in these notes (compositor, taskbar, icons, browser, Settings and the 1080p desktop) has been removed from the general tree; `GUI-PERF-TODO.md` is deleted. The measurements and driver findings below stay as a record of the board work. The general tree now boots to a terminal-only screen.
+
 # ROCK 3C: measured facts (first boot, 2026-11-14)
 
 Measured on the real board by `hello/hello.img`, started from Armbian's bootloader (vendor U-Boot
