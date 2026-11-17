@@ -271,7 +271,8 @@ fn init() -> Result<Gmac, &'static str> {
     }
     let ring = va(RING_VA);
     for r in [RXQ, RXFREE, TXQ, TXDONE] {
-        Ring(ring + r).reset();
+        // SAFETY: the ring page is mapped at RING_VA; `r` is one of its ring offsets.
+        unsafe { Ring::at(ring + r) }.reset();
     }
     unsafe {
         let m = (ring + INFO) as *mut u8;
@@ -316,7 +317,8 @@ pub fn net_driver() -> ! {
     };
     let id = (g.mdio_read(2), g.mdio_read(3));
     println!("[net] PHY id {:04x?}:{:04x?}, MAC {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}, {NRX} receive and {NTX} transmit buffers", id.0.unwrap_or(0), id.1.unwrap_or(0), MAC_ADDR[0], MAC_ADDR[1], MAC_ADDR[2], MAC_ADDR[3], MAC_ADDR[4], MAC_ADDR[5]);
-    let (rxq, rxfree, txq, txdone) = (Ring(va(RING_VA) + RXQ), Ring(va(RING_VA) + RXFREE), Ring(va(RING_VA) + TXQ), Ring(va(RING_VA) + TXDONE));
+    // SAFETY: the ring page is mapped at RING_VA; each offset is one of its rings.
+    let (rxq, rxfree, txq, txdone) = unsafe { (Ring::at(va(RING_VA) + RXQ), Ring::at(va(RING_VA) + RXFREE), Ring::at(va(RING_VA) + TXQ), Ring::at(va(RING_VA) + TXDONE)) };
     let mut last_event = 0u64;
     let mut last_state: Option<(u32, bool)> = None;
     loop {
