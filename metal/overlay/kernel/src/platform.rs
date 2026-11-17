@@ -119,7 +119,8 @@ pub fn map_devices(l1: &mut [u64; 512]) {
 /// PSCI through the secure-monitor-call conduit (ARM Trusted Firmware BL31 at EL3 on the RK3566).
 pub fn psci_power(reset: bool) {
     let func: u64 = if reset { 0x8400_0009 } else { 0x8400_0008 }; // SYSTEM_RESET / SYSTEM_OFF
-    unsafe { core::arch::asm!("smc #0", inout("x0") func => _, options(nomem, nostack)) };
+    // SMCCC: the callee may change x0..x17 (results and scratch); x18 and up are kept. No `nomem`: firmware touches memory.
+    unsafe { core::arch::asm!("smc #0", inout("x0") func => _, inout("x1") 0u64 => _, inout("x2") 0u64 => _, inout("x3") 0u64 => _, lateout("x4") _, lateout("x5") _, lateout("x6") _, lateout("x7") _, lateout("x8") _, lateout("x9") _, lateout("x10") _, lateout("x11") _, lateout("x12") _, lateout("x13") _, lateout("x14") _, lateout("x15") _, lateout("x16") _, lateout("x17") _, options(nostack)) };
 }
 
 /// # Safety
@@ -127,7 +128,7 @@ pub fn psci_power(reset: bool) {
 pub unsafe fn psci_cpu_on(core: usize, entry: u64) -> i64 {
     let r: i64;
     let target = (core as u64) << 8; // RK3566: Aff1 = core number (MPIDR 0x000, 0x100, 0x200, 0x300)
-    core::arch::asm!("smc #0", inout("x0") 0xC400_0003u64 => r, inout("x1") target => _, inout("x2") entry => _, inout("x3") core as u64 => _, options(nostack));
+    core::arch::asm!("smc #0", inout("x0") 0xC400_0003u64 => r, inout("x1") target => _, inout("x2") entry => _, inout("x3") core as u64 => _, lateout("x4") _, lateout("x5") _, lateout("x6") _, lateout("x7") _, lateout("x8") _, lateout("x9") _, lateout("x10") _, lateout("x11") _, lateout("x12") _, lateout("x13") _, lateout("x14") _, lateout("x15") _, lateout("x16") _, lateout("x17") _, options(nostack));
     r
 }
 
