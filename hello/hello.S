@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // (GPL because the 64-byte header below follows Linux's documented arm64 Image header, which U-Boot's
-// `booti` requires; see EXCEPTION.md. The code after the header is original.)
+// `booti` requires; see README.md. The code after the header is original.)
 //
 // Metal OS ROCK 3C boot test: prints on the debug UART (UART2, 0xFE660000, 32-bit registers, shift 2),
 // dumps what U-Boot passed in, then echoes typed characters. Entered by `booti` at EL2 or EL1 with the

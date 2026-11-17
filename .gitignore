@@ -1,0 +1,5 @@
+# built boot images (they bundle proprietary Rockchip blobs: built by scripts/build-uboot.sh)
+boot/u-boot.itb
+boot/idbloader.img
+*.img
+third_party/

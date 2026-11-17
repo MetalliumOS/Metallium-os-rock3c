@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""Turn the numeric #defines of a Linux register header into Rust constants (GPL-derived data; see EXCEPTION.md)."""
+"""Turn the numeric #defines of a Linux register header into Rust constants (GPL-derived data; see README.md)."""
 import re, sys
 
 def gen(path, prefix_filter, out_path, header_note):

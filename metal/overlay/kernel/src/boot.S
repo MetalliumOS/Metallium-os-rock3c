@@ -31,7 +31,7 @@ kaslr_old_base:
     .quad   0
 
 // arm64 Image header (the layout U-Boot's `booti` expects; see Documentation/arm64/booti.rst in Linux, which this
-// folder may consult, see ../../EXCEPTION.md). It is the first thing in the file; `image_size` is patched after linking
+// folder may consult, see ../../../../README.md). It is the first thing in the file; `image_size` is patched after linking
 // by scripts/build-metal.sh because the linker, not the assembler, knows where .bss ends.
 .section .text.boot0, "ax"
 .global image_header

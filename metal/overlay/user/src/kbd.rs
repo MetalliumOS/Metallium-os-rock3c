@@ -353,7 +353,7 @@ fn kbd_driver_virtio() -> ! {
 // controller keeps receiving reports into a ring of TDs between the console's polls.
 // Written from the OpenHCI 1.0a specification (HCCA, endpoint and transfer descriptors, root hub), the USB 2.0 specification
 // (chapter 9 requests) and the USB HID 1.11 specification (boot protocol reports, appendix B). Linux's ohci-hcd.c was read
-// for the register sequences (allowed here, see EXCEPTION.md).
+// for the register sequences (allowed here, see README.md).
 // =====================================================================================================================
 
 // operational registers

@@ -1,6 +1,6 @@
 # Provenance: ROCK 3C test port
 
-Governed by `EXCEPTION.md`. Update this table whenever a file is added.
+Everything here is GPL-2.0-only (`LICENSE`; see `README.md`). Update this table whenever a file is added.
 
 | component | source | licence | notes |
 |---|---|---|---|
