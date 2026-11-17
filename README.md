@@ -12,3 +12,14 @@ it: a driver for the main tree is rewritten from the hardware manuals.
 `metal/overlay/` is laid over a checkout of Metal OS by `scripts/build-metal.sh`. The U-Boot image is not kept here (it bundles
 Rockchip's proprietary DDR-init and BL31 blobs from `rkbin`): `scripts/build-uboot.sh` builds it from mainline U-Boot at the
 version pinned in `PROVENANCE-ROCK3C.md`. See `PORT-PLAN.md` and `HARDWARE-NOTES.md` for the state of the port.
+
+## Building
+
+```sh
+git clone https://github.com/anthonydarkoonx/metal-os.git
+git clone https://github.com/anthonydarkoonx/metal-os-drivers.git
+METAL_OS=$PWD/metal-os metal-os-drivers/scripts/build-metal.sh
+```
+
+(Without `METAL_OS`, the scripts take the folder this repository sits in as the Metal OS tree, as when it was `rock 3c test/`
+inside it.)

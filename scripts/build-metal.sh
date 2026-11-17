@@ -7,7 +7,9 @@
 # REPLACES the general tree's file of that name. Never edit anything in metal/stage (it is thrown away on every build). See ../docs/BOARD-SYNC.md.
 set -e
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
-GENERAL="$(cd "$HERE/.." && pwd)"
+# the general tree: a Metal OS checkout given by METAL_OS, else the folder this repository sits in (the old `rock 3c test` layout)
+GENERAL="$(cd "${METAL_OS:-$HERE/..}" && pwd)"
+[ -d "$GENERAL/kernel" ] && [ -d "$GENERAL/libs" ] || { echo "no Metal OS tree at $GENERAL: set METAL_OS to a checkout of https://github.com/anthonydarkoonx/metal-os" >&2; exit 1; }
 STAGE="$HERE/metal/stage"
 OVERLAY="$HERE/metal/overlay"
 
@@ -26,7 +28,7 @@ assemble kernel
 assemble user
 # the general manifests, with the libs found from here, and not inside the general tree's workspace
 for part in kernel user; do
-    sed -i 's#path = "\.\./libs/#path = "../../../../libs/#' "$STAGE/$part/Cargo.toml"
+    sed -i "s#path = \"\.\./libs/#path = \"$GENERAL/libs/#" "$STAGE/$part/Cargo.toml"
     grep -q '^\[workspace\]' "$STAGE/$part/Cargo.toml" || printf '\n[workspace]\n' >> "$STAGE/$part/Cargo.toml"
 done
 
