@@ -17,8 +17,8 @@ version pinned in `PROVENANCE-ROCK3C.md`. See `PORT-PLAN.md` and `HARDWARE-NOTES
 
 ```sh
 git clone https://github.com/anthonydarkoonx/metal-os.git
-git clone https://github.com/anthonydarkoonx/metal-os-drivers.git
-METAL_OS=$PWD/metal-os metal-os-drivers/scripts/build-metal.sh
+git clone https://github.com/anthonydarkoonx/metal-os-rock3c.git
+METAL_OS=$PWD/metal-os metal-os-rock3c/scripts/build-metal.sh
 ```
 
 (Without `METAL_OS`, the scripts take the folder this repository sits in as the Metal OS tree, as when it was `rock 3c test/`
