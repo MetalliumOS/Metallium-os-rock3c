@@ -3,3 +3,10 @@ boot/u-boot.itb
 boot/idbloader.img
 *.img
 third_party/
+# build output
+metal/stage/
+metal/target/
+metal/user-target/
+metal/out/
+metal/logs/
+__pycache__/
