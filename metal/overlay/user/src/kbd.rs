@@ -42,7 +42,7 @@ pub const K_END: u8 = 0x85;
 pub const K_PGUP: u8 = 0x86;
 pub const K_PGDN: u8 = 0x87;
 pub const K_DELETE: u8 = 0x88;
-/// Ctrl+Alt+Delete or Ctrl+Shift+Escape: the "attention" key; the desktop shows the task manager instead of passing it to a window.
+/// Ctrl+Alt+Delete or Ctrl+Shift+Escape: the "attention" key; the console shows the task manager instead of passing it to a window.
 pub const K_ATTENTION: u8 = 0x90;
 
 // where the two devices' memory goes in this task: (registers, queue page, config copy)
@@ -350,7 +350,7 @@ fn kbd_driver_virtio() -> ! {
 // ROCK 3C: USB input. The RK3566's two USB 2.0 host ports are OHCI controllers (the EHCI siblings hand their ports over, see
 // the kernel's usb.rs). This driver talks to both: it resets each controller, enumerates what is plugged in, switches HID
 // keyboards and mice to the boot protocol and polls their interrupt endpoints. Polled like the virtio driver: the
-// controller keeps receiving reports into a ring of TDs between the desktop's polls.
+// controller keeps receiving reports into a ring of TDs between the console's polls.
 // Written from the OpenHCI 1.0a specification (HCCA, endpoint and transfer descriptors, root hub), the USB 2.0 specification
 // (chapter 9 requests) and the USB HID 1.11 specification (boot protocol reports, appendix B). Linux's ohci-hcd.c was read
 // for the register sequences (allowed here, see EXCEPTION.md).
@@ -735,7 +735,7 @@ impl Host {
         self.eps = [None; 2];
     }
 
-    /// Hot-plug handling and interrupt-endpoint draining; called whenever the desktop polls.
+    /// Hot-plug handling and interrupt-endpoint draining; called whenever the console polls.
     fn poll(&mut self, k: &mut Kbd) {
         let ps = self.reg(HC_RH_PORT1);
         if ps != self.last_ps {
@@ -853,7 +853,7 @@ fn mouse_report(k: &mut Kbd, last: &mut [u8; 8], rep: [u8; 8]) {
     }
     let (dx, dy) = (rep[1] as i8 as i32, rep[2] as i8 as i32);
     if dx != 0 || dy != 0 {
-        // the desktop wants absolute positions 0..32767: about 17 units per pixel across 1920 and 30 down 1080; the counts are scaled up 1.4x (24, 42) so the pointer feels as it did on the old 1024x768 picture.
+        // the console wants absolute positions 0..32767: about 17 units per pixel across 1920 and 30 down 1080; the counts are scaled up 1.4x (24, 42) so the pointer feels as it did on the old 1024x768 picture.
         // Acceleration: up to 3 counts per report (10 ms) the pointer is exact, beyond that it speeds up to 4x.
         let speed = dx.abs() + dy.abs();
         let gain16 = if speed <= 3 { 16 } else { (16 + (speed - 3) * 5).min(64) };
@@ -1570,7 +1570,7 @@ pub fn kbd_driver() -> ! {
         px: 16384,
         py: 16384,
         moved: false,
-        usb_pointer: true, // the desktop shows a pointer as soon as a mouse could be plugged in
+        usb_pointer: true, // the console shows a pointer as soon as a mouse could be plugged in
     };
     let mut hosts = [usb_init_host(0, 1, 2), usb_init_host(1, 4, 5)];
     let mut xhosts = [xhci_init(0, 7, 8), xhci_init(1, 9, 10)];

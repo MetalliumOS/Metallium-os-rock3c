@@ -459,7 +459,7 @@ fn hdmi_setup() -> bool {
     hmod(HDMI_A_VIDPOLCFG, HDMI_A_VIDPOLCFG_DATAENPOL_ACTIVE_HIGH, HDMI_A_VIDPOLCFG_DATAENPOL_MASK);
     hmod(HDMI_A_HDCPCFG1, HDMI_A_HDCPCFG1_ENCRYPTIONDISABLE_DISABLE, HDMI_A_HDCPCFG1_ENCRYPTIONDISABLE_MASK);
 
-    // HDMI mode (needed to carry audio): AVI infoframe = RGB, 16:9, full range (the desktop is drawn 0..255), VIC 16
+    // HDMI mode (needed to carry audio): AVI infoframe = RGB, 16:9, full range (the console is drawn 0..255), VIC 16
     hw(HDMI_FC_AVICONF0, 0);
     hw(HDMI_FC_AVICONF1, 2 << 4 | 8);
     hw(HDMI_FC_AVICONF2, 2 << 2);
@@ -585,23 +585,23 @@ pub fn show_test_pattern() -> Option<usize> {
     Some(pa)
 }
 
-/// The desktop's framebuffer: 1024x768 XRGB8888 (what the userspace display protocol assumes), shown 1:1 in the middle of
+/// The console's framebuffer: 1024x768 XRGB8888 (what the userspace display protocol assumes), shown 1:1 in the middle of
 /// the 1080p picture. Returns its physical address.
 pub const DESK_W: usize = 1920;
 pub const DESK_H: usize = 1080;
 pub const DESK_PAGES: usize = DESK_W * DESK_H * 4 / crate::mem::PAGE;
 
-/// Two buffers: the desktop draws into the *back* buffer; the display scans out the *front* buffer, which the display driver
+/// Two buffers: the console draws into the *back* buffer; the display scans out the *front* buffer, which the display driver
 /// updates from the back buffer at the start of a frame (so the picture never shows a half-painted state). Returns
 /// (back, front) physical addresses.
-pub fn desktop_framebuffer() -> Option<(usize, usize)> {
+pub fn console_framebuffer() -> Option<(usize, usize)> {
     let back = crate::mem::alloc_contig(DESK_PAGES, crate::mem::OWNER_KERNEL)?;
     let front = crate::mem::alloc_contig(DESK_PAGES, crate::mem::OWNER_KERNEL)?;
     for pa in [back, front] {
         unsafe { core::ptr::write_bytes(pa as *mut u8, 0, DESK_PAGES * crate::mem::PAGE) };
         crate::cache::clean(pa, DESK_PAGES * crate::mem::PAGE);
     }
-    // the desktop is the picture size: shown 1:1
+    // the console is the picture size: shown 1:1
     let (dw, dh) = (DESK_W * 1080 / DESK_H, 1080);
     show_window(front, DESK_W, DESK_H, dw, dh, (1920 - dw) / 2, 0);
     Some((back, front))

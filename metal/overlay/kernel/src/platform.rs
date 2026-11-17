@@ -42,7 +42,7 @@ pub fn map_log() -> bool {
     false
 }
 
-/// An interactive session: the client starts the desktop instead of the self-test suite. (Needs the display and a disk;
+/// An interactive session: the client starts the console instead of the self-test suite. (Needs the display and a disk;
 /// both exist now. Set this to false to run the self-tests on the board.)
 pub fn interactive() -> bool {
     true
@@ -109,7 +109,7 @@ pub const HAS_SMMU: bool = false;
 /// The board has memory to spare for a bigger compressed store (up to 8192 pages).
 pub const SWAP_POOL_BYTES: usize = 8 * 1024 * 1024;
 pub const SWAP_SLOTS: usize = 8192;
-pub const DESKTOP_HEAP_PAGES: usize = 16000;
+pub const CONSOLE_HEAP_PAGES: usize = 16000;
 
 /// RK3566: peripherals (UART 0xFE66_0000, GIC 0xFD40_0000, USB, VOP2, HDMI ...) sit in 0xC000_0000..0x1_0000_0000.
 pub fn map_devices(l1: &mut [u64; 512]) {
@@ -150,7 +150,7 @@ pub fn entropy_report() {
 pub fn init_devices() {
     crate::uart::enable_rx_reset();
     display::probe();
-    display::start(0, 0, 0); // black background around the desktop
+    display::start(0, 0, 0); // black background around the console
     display::audio_clocks();
     usb::init();
     usb::xhci_prepare();
@@ -261,13 +261,13 @@ fn board_devices() {
         }
         None => kprintln!("[dev] no initrd from the bootloader (device tree {}): no disk", if crate::platform::fdt::blob().is_some() { "present" } else { "missing" }),
     }
-    match crate::platform::display::desktop_framebuffer() {
+    match crate::platform::display::console_framebuffer() {
         Some((back, front)) => {
             set(OBJ_GPU_MMIO, ObjKind::Mmio, 0xFE04_0000, 1, 0); // the VOP2's registers (the driver reads its frame-start flag)
             set(OBJ_GPU_PCICFG, ObjKind::Ram, dummy_page(), 1, 0);
             set(OBJ_GPU_QUEUE, ObjKind::Dma, front, crate::platform::display::DESK_PAGES, 0); // the buffer the VOP2 scans out
             set(OBJ_GPU_CMD, ObjKind::Dma, dummy_page(), 1, 0);
-            set(OBJ_GPU_FB, ObjKind::Dma, back, crate::platform::display::DESK_PAGES, 0); // the one the desktop draws into
+            set(OBJ_GPU_FB, ObjKind::Dma, back, crate::platform::display::DESK_PAGES, 0); // the one the console draws into
             kprintln!("[dev] display: {}x{}, back buffer {back:#x} (drawn into), front buffer {front:#x} (scanned out by the VOP2)", crate::platform::display::DESK_W, crate::platform::display::DESK_H);
             // Ethernet: GMAC1 (the DesignWare EQoS MAC) as the "network device" the net driver and netd already use
             set(OBJ_NET_MMIO, ObjKind::Mmio, 0xFE01_0000, 2, 0); // MAC, MTL and DMA registers (offsets up to 0x1fff)

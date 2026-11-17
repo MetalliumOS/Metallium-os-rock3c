@@ -211,7 +211,7 @@ fn gpu_init() -> Result<Gpu, &'static str> {
     Ok(g)
 }
 
-/// ROCK 3C: the desktop draws into a back buffer; the VOP2 scans out a front buffer. "Presenting" a rectangle copies it from
+/// ROCK 3C: the console draws into a back buffer; the VOP2 scans out a front buffer. "Presenting" a rectangle copies it from
 /// back to front, starting at the beginning of a frame (the VOP2's frame-start flag) so that the copy stays ahead of the
 /// scanline and the picture is never shown half-painted; the front buffer's cache lines are then written back, because the
 /// display engine reads memory directly. (The virtio driver below is kept for reference.)
