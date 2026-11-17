@@ -186,7 +186,8 @@ fn gpu_init() -> Result<Gpu, &'static str> {
     if (fb_pages as usize) * 4096 < FB_BYTES {
         return Err("framebuffer too small");
     }
-    let pci = virtio::Pci::open(va(MMIO_VA), bar_pages as usize * 4096, va(CFG_VA), 0x1050)?;
+    // SAFETY: the BAR and config-space mappings the kernel gave this driver (`bar_pages` pages at MMIO_VA / CFG_VA, per its facts).
+    let pci = unsafe { virtio::Pci::open(va(MMIO_VA), bar_pages as usize * 4096, va(CFG_VA), 0x1050) }?;
     pci.start()?;
     // the DMA pages outlive a crashed driver: forget stale queue and command state
     unsafe {
