@@ -28,7 +28,8 @@ assemble kernel
 assemble user
 # the general manifests, with the libs found from here, and not inside the general tree's workspace
 for part in kernel user; do
-    sed -i "s#path = \"\.\./libs/#path = \"$GENERAL/libs/#" "$STAGE/$part/Cargo.toml"
+    # (every relative path, the libs and anything else the general tree's manifest names, made absolute from where it was)
+    sed -i "s#path = \"\.\./#path = \"$GENERAL/$part/../#g" "$STAGE/$part/Cargo.toml"
     grep -q '^\[workspace\]' "$STAGE/$part/Cargo.toml" || printf '\n[workspace]\n' >> "$STAGE/$part/Cargo.toml"
 done
 
