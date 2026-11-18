@@ -128,7 +128,8 @@ pub fn psci_power(reset: bool) {
 pub unsafe fn psci_cpu_on(core: usize, entry: u64) -> i64 {
     let r: i64;
     let target = (core as u64) << 8; // RK3566: Aff1 = core number (MPIDR 0x000, 0x100, 0x200, 0x300)
-    core::arch::asm!("smc #0", inout("x0") 0xC400_0003u64 => r, inout("x1") target => _, inout("x2") entry => _, inout("x3") core as u64 => _, lateout("x4") _, lateout("x5") _, lateout("x6") _, lateout("x7") _, lateout("x8") _, lateout("x9") _, lateout("x10") _, lateout("x11") _, lateout("x12") _, lateout("x13") _, lateout("x14") _, lateout("x15") _, lateout("x16") _, lateout("x17") _, options(nostack));
+    // SAFETY: PSCI CPU_ON through the secure monitor; the caller guarantees `entry` is the secondary core's entry point, and the call touches no memory of ours.
+    unsafe { core::arch::asm!("smc #0", inout("x0") 0xC400_0003u64 => r, inout("x1") target => _, inout("x2") entry => _, inout("x3") core as u64 => _, lateout("x4") _, lateout("x5") _, lateout("x6") _, lateout("x7") _, lateout("x8") _, lateout("x9") _, lateout("x10") _, lateout("x11") _, lateout("x12") _, lateout("x13") _, lateout("x14") _, lateout("x15") _, lateout("x16") _, lateout("x17") _, options(nostack)); }
     r
 }
 
