@@ -15,7 +15,7 @@
     str     xzr, [x9], #8
     b       1b
 2:
-    mov     x9, #(3 << 20)          // CPACR_EL1.FPEN: don't trap FP/SIMD
+    mov     x9, #(1 << 20)          // CPACR_EL1.FPEN = 0b01: EL0 FP/SIMD traps (kernel M4), EL1 may use it
     msr     cpacr_el1, x9
     adrp    x9, vectors
     add     x9, x9, :lo12:vectors
@@ -197,7 +197,7 @@ _secondary_start:
     mul     x10, x0, x10
     sub     x9, x9, x10             // this core's stack top
     mov     sp, x9
-    mov     x9, #(3 << 20)
+    mov     x9, #(1 << 20)
     msr     cpacr_el1, x9
     adrp    x9, vectors
     add     x9, x9, :lo12:vectors
