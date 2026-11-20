@@ -60,6 +60,20 @@ pub fn intc_name() -> &'static str {
     "GICv3"
 }
 
+/// What `fetch` calls the display and the storage.
+pub fn gpu_name() -> &'static str {
+    "VOP2 + DW-HDMI"
+}
+
+pub fn storage_name() -> &'static str {
+    "initrd + eMMC/SD"
+}
+
+/// Why no device is confined (the RK3566 has no Arm SMMU, and the board's drivers use no Rockchip IOMMU).
+pub fn iommu_note() -> &'static str {
+    "no Arm SMMU; DMA unconfined"
+}
+
 pub fn set_cpu_count_if_unknown(_n: usize) {}
 
 /// Harness switches do not exist on hardware: all off.

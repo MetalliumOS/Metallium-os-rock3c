@@ -216,3 +216,5 @@ session pages that scale with the task slots; see the general `docs/BOARD-SYNC.m
 Sent over the serial loader with `scripts/metallium-load.py --reset --disk <disk.img> metallium/out/metal.img`. Result: 4 cores over PSCI, GICv3, TRNG health check OK,
 HDMI 1080p60, `[gliese] up: 1920 x 1080`, the USB keyboard and mouse found by the board's own drivers, `gliesed` and the terminal started. The board's input driver does not
 implement `INPUT_WAIT` (GlieseWM falls back to sleeping 10 ms when idle). All four cores are modelled as efficiency cores (`core_is_little` answers true).
+
+Data survives a power cycle on the board (2026-11-20, tested by the owner): a GlieseWM config changed with `nano $GLIESE_CONF` was still there after cycling the power. `fetch` shows the board's own names (display `VOP2 + DW-HDMI`, storage `initrd + eMMC/SD`) and `IOMMU none (no Arm SMMU; DMA unconfined)`: the RK3566 has no Arm SMMU and no Rockchip IOMMU is driven, so the board's DMA masters (eMMC/SD, GMAC, USB, I2S) are not confined as they are on QEMU.
