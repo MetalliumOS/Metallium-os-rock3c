@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Send a kernel Image to the ROCK 3C chain loader over the debug UART, then show what the kernel prints.
 
-  metal-load.py metal/out/metal.img                 wait for 'LOADER READY' (power-cycle the board), send, watch
-  metal-load.py --reset metal/out/metal.img         first reset a running board (Ctrl-R x3 to the kernel, 'MRST'
+  metallium-load.py metallium/out/metal.img                 wait for 'LOADER READY' (power-cycle the board), send, watch
+  metallium-load.py --reset metallium/out/metal.img         first reset a running board (Ctrl-R x3 to the kernel, 'MRST'
                                                     to the loader), wait for the boot chain, send, watch
 Output is also appended to --log. Protocol: see loader/loader.S.
 """

@@ -20,7 +20,7 @@ cat > "$STAGE/extlinux/extlinux.conf" <<CONF
 default metal
 timeout 10
 label metal
-  menu label Metal OS
+  menu label Metallium-OS
   kernel /metal.img
   fdt /board.dtb
 $INITRD_LINE

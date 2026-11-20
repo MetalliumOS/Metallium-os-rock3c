@@ -2,7 +2,7 @@
 // (GPL because of the arm64 Image header U-Boot's `booti` requires; the code is original.)
 //
 // Serial chain loader for the ROCK 3C. It stays on the SD card; new kernels are sent to it over the debug
-// UART by scripts/metal-load.py, so testing does not need the card to be moved. Protocol (host -> board):
+// UART by scripts/metallium-load.py, so testing does not need the card to be moved. Protocol (host -> board):
 //   "MLDR" size(u32 LE) checksum(u32 LE: sum of all payload bytes) payload...   board answers 'K' after every
 //   512 bytes, then "OK" or "BAD". "MRST" makes the board reset through PSCI.
 // The payload is an arm64 Image; it is copied to LOAD and entered at EL2 with the MMU off and x0 = the DTB,

@@ -4,9 +4,9 @@ boot/idbloader.img
 *.img
 third_party/
 # build output
-metal/stage/
-metal/target/
-metal/user-target/
-metal/out/
-metal/logs/
+metallium/stage/
+metallium/target/
+metallium/user-target/
+metallium/out/
+metallium/logs/
 __pycache__/

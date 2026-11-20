@@ -80,7 +80,7 @@ pub const IRQ: u32 = 32 + 118;
 static CTRL_R: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 
 /// Development aid: three Ctrl-R (0x12) bytes in a row on the serial line reset the board through PSCI, so
-/// `scripts/metal-load.py --reset` can restart a running kernel without anyone touching the power.
+/// `scripts/metallium-load.py --reset` can restart a running kernel without anyone touching the power.
 pub fn enable_rx_reset() {
     crate::gic::configure_spi(IRQ);
     unsafe { write_volatile(UART0.add(1), 1) }; // IER: received-data-available interrupt

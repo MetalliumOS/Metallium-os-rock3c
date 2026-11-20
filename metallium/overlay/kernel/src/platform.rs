@@ -26,6 +26,42 @@ pub fn ram_size() -> Option<u64> {
     Some(RAM_BYTES)
 }
 
+// ---- the machine's description (the general platform.rs documents each) ---------------------------------------------------------------
+/// The device tree U-Boot passed in x0 is kept by `boot.S` (`dtb_ptr`, read by `fdt.rs`); it lies below the RAM the kernel manages, so nothing has to avoid it.
+pub fn set_dtb(_addr: usize) {}
+
+pub fn init_machine() {}
+
+/// Where the tree is (0: none).
+pub fn dtb_addr() -> usize {
+    fdt::blob().unwrap_or(0)
+}
+
+/// The memory the tree occupies that the kernel could place itself over: none (it is below the managed RAM).
+pub fn dtb_span() -> Option<(usize, usize)> {
+    None
+}
+
+/// The RK3566 has four Cortex-A55 cores (MPIDR affinity level 1 = the core number).
+pub fn cpu_count() -> Option<usize> {
+    Some(4)
+}
+
+pub fn cpu_mpidr(core: usize) -> u64 {
+    (core as u64) << 8
+}
+
+/// All four cores are the same kind: efficiency cores (the energy model then has no performance cores to spill to).
+pub fn core_is_little(_core: usize) -> Option<bool> {
+    Some(true)
+}
+
+pub fn intc_name() -> &'static str {
+    "GICv3"
+}
+
+pub fn set_cpu_count_if_unknown(_n: usize) {}
+
 /// Harness switches do not exist on hardware: all off.
 pub fn flag(_name: &[u8]) -> bool {
     false
@@ -53,10 +89,10 @@ pub fn bytes(name: &[u8], out: &mut [u8]) -> usize {
     // The one thing the QEMU build took from the harness that matters: the entropy seed. Here it comes from the SoC's true
     // random number generator, conditioned: 256 raw bytes are absorbed by the kernel's ChaCha20 generator and 32 bytes
     // drawn out. (Called with the MMU off by KASLR: no locks, no atomics.)
-    if name != b"opt/metal/seed" || out.len() < 32 {
+    if name != b"opt/metallium/seed" || out.len() < 32 {
         return 0;
     }
-    let mut rng = metal_rand::Rng::from_seed([0u8; 32]);
+    let mut rng = metallium_rand::Rng::from_seed([0u8; 32]);
     let mut raw = [[0u8; 32]; 8];
     for b in raw.iter_mut() {
         if !trng::read(b) {
@@ -71,7 +107,7 @@ pub fn bytes(name: &[u8], out: &mut [u8]) -> usize {
     for b in &raw {
         rng.mix(b);
     }
-    rng.mix(b"metal-os rk3566 trng");
+    rng.mix(b"metallium-os rk3566 trng");
     for c in out[..32].chunks_mut(8) {
         c.copy_from_slice(&rng.next_u64().to_le_bytes());
     }
@@ -102,7 +138,6 @@ pub const RAM_BASE: usize = 0x2000_0000;
 pub const LINK_BASE: usize = 0x2008_0000;
 pub const RAM_UNMAPPED_BELOW: usize = 0x20_0000;
 pub const BANNER_SUFFIX: &str = " on ROCK 3C (RK3566)";
-pub const INTC_NAME: &str = "GICv3";
 pub const SEED_SOURCE: &str = "hardware-TRNG ";
 /// (no SMMUv3 on the RK3566)
 pub const HAS_SMMU: bool = false;
@@ -123,13 +158,21 @@ pub fn psci_power(reset: bool) {
     unsafe { core::arch::asm!("smc #0", inout("x0") func => _, inout("x1") 0u64 => _, inout("x2") 0u64 => _, inout("x3") 0u64 => _, lateout("x4") _, lateout("x5") _, lateout("x6") _, lateout("x7") _, lateout("x8") _, lateout("x9") _, lateout("x10") _, lateout("x11") _, lateout("x12") _, lateout("x13") _, lateout("x14") _, lateout("x15") _, lateout("x16") _, lateout("x17") _, options(nostack)) };
 }
 
-/// # Safety
-/// `entry` must be the secondary core's entry point.
-pub unsafe fn psci_cpu_on(core: usize, entry: u64) -> i64 {
+/// Whether the firmware knows a core `core` (PSCI AFFINITY_INFO answers INVALID_PARAMETERS for one that does not exist).
+pub fn psci_core_exists(core: usize) -> bool {
     let r: i64;
-    let target = (core as u64) << 8; // RK3566: Aff1 = core number (MPIDR 0x000, 0x100, 0x200, 0x300)
+    // SAFETY: PSCI AFFINITY_INFO through the secure monitor: a query, no memory of ours is touched.
+    unsafe { core::arch::asm!("smc #0", inout("x0") 0xC400_0004u64 => r, inout("x1") cpu_mpidr(core) => _, inout("x2") 0u64 => _, inout("x3") 0u64 => _, lateout("x4") _, lateout("x5") _, lateout("x6") _, lateout("x7") _, lateout("x8") _, lateout("x9") _, lateout("x10") _, lateout("x11") _, lateout("x12") _, lateout("x13") _, lateout("x14") _, lateout("x15") _, lateout("x16") _, lateout("x17") _, options(nostack)) };
+    r >= 0
+}
+
+/// # Safety
+/// `entry` must be the secondary core's entry point; `context` arrives in its x0.
+pub unsafe fn psci_cpu_on(core: usize, entry: u64, context: u64) -> i64 {
+    let r: i64;
+    let target = cpu_mpidr(core); // RK3566: Aff1 = core number (MPIDR 0x000, 0x100, 0x200, 0x300)
     // SAFETY: PSCI CPU_ON through the secure monitor; the caller guarantees `entry` is the secondary core's entry point, and the call touches no memory of ours.
-    unsafe { core::arch::asm!("smc #0", inout("x0") 0xC400_0003u64 => r, inout("x1") target => _, inout("x2") entry => _, inout("x3") core as u64 => _, lateout("x4") _, lateout("x5") _, lateout("x6") _, lateout("x7") _, lateout("x8") _, lateout("x9") _, lateout("x10") _, lateout("x11") _, lateout("x12") _, lateout("x13") _, lateout("x14") _, lateout("x15") _, lateout("x16") _, lateout("x17") _, options(nostack)); }
+    unsafe { core::arch::asm!("smc #0", inout("x0") 0xC400_0003u64 => r, inout("x1") target => _, inout("x2") entry => _, inout("x3") context => _, lateout("x4") _, lateout("x5") _, lateout("x6") _, lateout("x7") _, lateout("x8") _, lateout("x9") _, lateout("x10") _, lateout("x11") _, lateout("x12") _, lateout("x13") _, lateout("x14") _, lateout("x15") _, lateout("x16") _, lateout("x17") _, options(nostack)); }
     r
 }
 
@@ -171,35 +214,35 @@ pub fn irq(id: u32) -> bool {
 
 pub fn spawn_extra_tasks() {
     if audio_present() {
-        crate::task::spawn(20, "audiod", metal_sched::Class::Interactive, true); // (the last boot-time slot)
+        crate::task::spawn(20, "audiod", metallium_sched::Class::Interactive, true); // (the last boot-time slot)
     }
 }
 
 // ---- the board's own kernel objects (numbers 52..=63 are the platform's) ---------------------------------------------------------------
 /// The two xHCI (DWC3) controllers handed to the input driver: register window (16 pages) and DMA memory (16 pages, uncached).
-pub const OBJ_XHCI0_MMIO: u8 = 52;
-pub const OBJ_XHCI0_DMA: u8 = 53;
-pub const OBJ_XHCI1_MMIO: u8 = 54;
-pub const OBJ_XHCI1_DMA: u8 = 55;
+pub const OBJ_XHCI0_MMIO: u16 = 52;
+pub const OBJ_XHCI0_DMA: u16 = 53;
+pub const OBJ_XHCI1_MMIO: u16 = 54;
+pub const OBJ_XHCI1_DMA: u16 = 55;
 /// The SD card controller (SDMMC0) registers, handed to the block driver.
-pub const OBJ_SDMMC_MMIO: u8 = 56;
+pub const OBJ_SDMMC_MMIO: u16 = 56;
 /// The eMMC controller (a DesignWare SDHCI at 0xFE310000), also handed to the block driver.
-pub const OBJ_EMMC_MMIO: u8 = 57;
+pub const OBJ_EMMC_MMIO: u16 = 57;
 /// One page of the clock controller, so the Ethernet driver can switch the RGMII clock divider with the link speed.
-pub const OBJ_NET_CRU: u8 = 58;
+pub const OBJ_NET_CRU: u16 = 58;
 /// I2S0_8CH registers (one page) and the audio ring: page 0 = control block, the rest sample data (shared by audiod and the shell).
-pub const OBJ_AUDIO_MMIO: u8 = 59;
-pub const OBJ_AUDIO_RING: u8 = 60;
+pub const OBJ_AUDIO_MMIO: u16 = 59;
+pub const OBJ_AUDIO_RING: u16 = 60;
 pub const AUDIO_RING_PAGES: usize = 65;
 /// The audio controller's interrupt (the fourth device interrupt slot).
-pub const IRQ_AUDIO: u8 = 3;
+pub const IRQ_AUDIO: u16 = 3;
 
 fn audio_present() -> bool {
     crate::obj::get(OBJ_AUDIO_MMIO).is_some()
 }
 
 /// What the board adds to the capabilities of the boot-time roles that use its devices.
-pub fn boot_caps(role: u8, grant: &mut dyn FnMut(usize, Kind, u8, Rights)) {
+pub fn boot_caps(role: u8, grant: &mut dyn FnMut(usize, Kind, u16, Rights)) {
     match role {
         4 => {
             grant(8, Kind::Memory, OBJ_SDMMC_MMIO, R_MAP | R_WRITE | R_INFO); // the SD card controller
@@ -250,9 +293,10 @@ fn board_devices() {
                     for o in [OBJ_BLK_BUF_ROFS, OBJ_BLK_BUF_LFS, OBJ_BLK_BUF_CLIENT] {
                         set(o, ObjKind::Dma, dummy_page(), 1, 0);
                     }
-                    for o in [OBJ_SHM_ROFS, OBJ_SHM_LFS, OBJ_SHM_ROFS_VFS, OBJ_SHM_LFS_VFS, OBJ_SHM_VFS_CLIENT, OBJ_SHM_VFS_PROGRAM, OBJ_SHM_BENCH, OBJ_SHM_VFS_SHELL, OBJ_SHM_SPIN].into_iter().chain(OBJ_SHM_VFS_PROG0..OBJ_SHM_VFS_PROG0 + 8) {
+                    for o in [OBJ_SHM_ROFS, OBJ_SHM_LFS, OBJ_SHM_ROFS_VFS, OBJ_SHM_LFS_VFS, OBJ_SHM_VFS_CLIENT, OBJ_SHM_VFS_PROGRAM, OBJ_SHM_BENCH, OBJ_SHM_VFS_SHELL, OBJ_SHM_SPIN].into_iter() {
                         set(o, ObjKind::Ram, dummy_page(), 1, 0);
                     }
+                    crate::obj::make_sessions(OBJ_SHM_VFS_REGION, OBJ_SHM_VFS_PROG0); // (one page per program slot: the count follows the task slots)
                     set(OBJ_SDMMC_MMIO, ObjKind::Mmio, 0xFE2B_0000, 1, 0); // the SD card
                     set(OBJ_EMMC_MMIO, ObjKind::Mmio, 0xFE31_0000, 1, 0); // the eMMC (preferred for the persistent data region)
                     kprintln!("[dev] RAM disk: {} KiB from the bootloader's initrd at {start:#x}, copied to {pa:#x}", len / 1024);
@@ -279,9 +323,7 @@ fn board_devices() {
                     set(OBJ_NET_BUFS, ObjKind::Dma, bufs, NET_BUF_PAGES, 0); // packet buffers shared with netd
                     set(OBJ_NET_RING, ObjKind::Ram, dummy_page(), 1, 0);
                     set(OBJ_NET_CRU, ObjKind::Mmio, 0xFDD2_0000, 1, 0);
-                    for k in 0..8 {
-                        set(OBJ_SHM_NET_PROG0 + k, ObjKind::Ram, dummy_page(), 1, 0);
-                    }
+                    crate::obj::make_sessions(OBJ_SHM_NET_REGION, OBJ_SHM_NET_PROG0);
                     irq::register(IRQ_NET as usize, 32 + 32); // GMAC1 "macirq": SPI 32
                 }
                 _ => {

@@ -33,9 +33,9 @@ Vendor U-Boot cannot boot an Image without a DTB ("FDT and ATAGS support not com
 - **boot-01 (2026-11-14):** the ported Metal kernel booted on the board: MMU on, KASLR moved the image, GICv3 +
   generic timer, zram self-tests PASS, 4 cores online over PSCI(smc), userspace servers started. The client then
   died with a data abort because `platform::interactive()` returned true (desktop mode, which needs GPU/VFS).
-  Log: `metal/logs/boot-01-first-kernel-boot.txt`.
+  Log: `metallium/logs/boot-01-first-kernel-boot.txt`.
 - **boot-02 (2026-11-14):** conductor self-test suite on the board: 16 PASS, 18 FAIL, 1 SKIPPED
-  (`metal/logs/boot-02-selftests.txt`). PASS: shared memory, async IPC, capability revoke/grant limits, driver crash +
+  (`metallium/logs/boot-02-selftests.txt`). PASS: shared memory, async IPC, capability revoke/grant limits, driver crash +
   restart, HEAP_GROW bounds, rings (batch, timeouts, polling, backpressure), priority inheritance, EL0 cache
   maintenance. FAIL, device missing (9): virtio-blk, storage, VFS, 6 display/IOMMU tests. FAIL, cause not yet known
   (7 swap tests, "-2" results; suspect the test wants ~64 MiB of RAM, as the skipped compaction test says). FAIL,
@@ -44,12 +44,12 @@ Vendor U-Boot cannot boot an Image without a DTB ("FDT and ATAGS support not com
 
 ## Development loop (since 2026-11-14): no more card swaps
 The SD card holds U-Boot (Armbian's) + `loader/loader.img` as `/metal.img`. The loader waits on the UART; 
-`python3 scripts/metal-load.py [--reset] metal/out/metal.img` sends a kernel (81 KiB/s, ~13 s for 1 MB) and shows its
+`python3 scripts/metallium-load.py [--reset] metallium/out/metal.img` sends a kernel (81 KiB/s, ~13 s for 1 MB) and shows its
 output. `--reset` first restarts a running board: three Ctrl-R bytes make the kernel reset through PSCI (UART2 RX
-interrupt, `uart.rs`), "MRST" does it in the loader. Whole cycle about 45 s. Build: `scripts/build-metal.sh`.
+interrupt, `uart.rs`), "MRST" does it in the loader. Whole cycle about 45 s. Build: `scripts/build-metallium.sh`.
 Only a hung kernel (before its UART interrupt is enabled, or with interrupts masked) needs the power button.
 
-## Display probe (2026-11-14, `metal/logs/display-01-probe.txt`)
+## Display probe (2026-11-14, `metallium/logs/display-01-probe.txt`)
 Armbian's U-Boot leaves the video power domain and all display clocks ON, so no PMU/CRU setup is needed to touch the
 controllers:
 - PD_VO is ON (PMU status 0x98 bit 7 clear), bus-idle not requested. CLKGATE_CON(20) = CLKGATE_CON(21) = 0 (nothing gated).
@@ -59,7 +59,7 @@ controllers:
 - PLLs: VPLL = 500 MHz (refdiv 2, fbdiv 125, postdiv1 3, postdiv2 1), HPLL = 528 MHz; DCLK_VOP0 currently selects HPLL.
   For 1080p60 (148.5 MHz) VPLL has to become 594 MHz (refdiv 1, fbdiv 99, postdiv1 4) and DCLK_VOP0 = VPLL / 4.
 
-## HDMI works (2026-11-14, `metal/logs/display-02-hdmi-blue.txt`)
+## HDMI works (2026-11-14, `metallium/logs/display-02-hdmi-blue.txt`)
 `display::start()` brings up 1080p60 on HDMI0 from the kernel: **the TV showed a solid blue picture** (VOP2 background).
 Sequence that worked, in order: HPLL -> 148.5 MHz (PMUCRU 0xFDD00000: CON0 0x40, CON1 0x44, MODE 0x80; refdiv 1,
 fbdiv 99, postdiv1 4, postdiv2 4, dsmpd 1; was 594 MHz) -> DW-HDMI interrupt mutes + PHY i2c master init -> VOP2 (OTP_WIN_EN,
@@ -69,13 +69,13 @@ PHY lock true, PHY_STAT0 = 0xf3 (hpd + all 4 rx-sense bits). The register consta
 `scripts/gen-regs.py`.
 Not done yet: a window with a framebuffer, EDID, HDMI-mode infoframes/audio, other resolutions.
 
-## Framebuffer works (2026-11-14, `metal/logs/display-03-test-pattern.txt`)
+## Framebuffer works (2026-11-14, `metallium/logs/display-03-test-pattern.txt`)
 Esmart0 window on video port 0 shows a 1920x1080 XRGB8888 buffer in RAM (2025 contiguous pages from `mem::alloc_contig`,
 cleaned from the data cache after drawing): **the TV shows the test pattern** (colour bars, grey ramp, white border, corner
 markers; colours and orientation correct, no cropping). Window/overlay registers are double buffered: they read back the old
 values until the next vsync after CFG_DONE. Colour order: memory B,G,R,X (little-endian 0x00RRGGBB), RB_SWAP = 0.
 
-## Desktop on the TV (2026-11-14, `metal/logs/desktop-01-on-tv.txt`)
+## Desktop on the TV (2026-11-14, `metallium/logs/desktop-01-on-tv.txt`)
 The real Metal desktop (plum retro theme, taskbar, 7 icons, compositor, program manager) runs on the board and shows on the TV at
 1024x768, centred in the 1080p picture. How: U-Boot loads `disk.img` as the extlinux `initrd` (`INITRD=` in make-sd-image.sh);
 the kernel finds it through the device tree (`fdt.rs`, `/chosen/linux,initrd-start|end`; boot.S saves x0 in `dtb_ptr`) and copies it
@@ -90,7 +90,7 @@ Writes to /data go to the RAM copy only (lost at reset). Missing: keyboard/mouse
 - U-Boot leaves the USB 2.0 PHYs **suspended** (usb2phy1 GRF 0xFDCA8000: CON0/CON1 bits 8:0 = 0x1d1; "disable suspend" = 0x1d2)
   and the EHCI/OHCI controllers **stopped**; nothing is visible until `usb::init()` (kernel, boot time) powers the PHYs,
   sets GPIO0_PC5/PC6 (VBUS, PC5 was already high), resets the EHCIs and sets CONFIGFLAG = 0 (ports go to the OHCI companions).
-- Userspace driver (`metal/user/src/kbd.rs`): OHCI (two controllers, one port each, 0xFD840000 / 0xFD8C0000) for low/full-speed HID
+- Userspace driver (`metallium/user/src/kbd.rs`): OHCI (two controllers, one port each, 0xFD840000 / 0xFD8C0000) for low/full-speed HID
   boot keyboards and mice: HCCA + endpoint/transfer descriptors in one uncached DMA page, port reset, GET_DESCRIPTOR /
   SET_ADDRESS / SET_CONFIGURATION / SET_PROTOCOL(boot), interrupt endpoints through an 8-deep TD ring, pointer acceleration
   (1x up to 3 counts per 10 ms, then up to 4x), software key repeat (500 ms, then 30/s). Both black USB 2.0 ports work.
@@ -104,9 +104,9 @@ Writes to /data go to the RAM copy only (lost at reset). Missing: keyboard/mouse
 
 ## Standalone boot and the one-card workflow (2026-11-14)
 `rock3c-standalone.img` (= `INITRD=<parent>/disk.img BOOTLOADER=third_party/armbian-dl/armbian-head.img scripts/make-sd-image.sh
-metal/out/metal.img rock3c-standalone.img`) boots with nothing connected: Armbian's U-Boot -> extlinux -> `/metal.img` (the Metal kernel) with
+metallium/out/metal.img rock3c-standalone.img`) boots with nothing connected: Armbian's U-Boot -> extlinux -> `/metal.img` (the Metal kernel) with
 `/board.dtb` and `/disk.img` (initrd). Power-on to usable desktop: about 15 s. The kernel waits 400 ms at start
-(`kloader.rs`, "[kloader] listening") for a kernel on the serial line: `python3 -I scripts/metal-load.py --reset metal/out/metal.img`
+(`kloader.rs`, "[kloader] listening") for a kernel on the serial line: `python3 -I scripts/metallium-load.py --reset metallium/out/metal.img`
 resets the running board (Ctrl-R x3), catches that window and replaces the kernel (~13 s transfer). So development needs no card
 swaps and the same card works standalone. The serial-only loader (`loader/`) is obsolete (kept for reference).
 The 1024x768 desktop is scaled by the VOP2 (Esmart0 scaler, bicubic horizontal / bilinear vertical) to 1440x1080, centred (4:3, black bars).
@@ -114,7 +114,7 @@ Native 1920x1080 would need the taskbar and icons programs (hard-coded 1024/768 
 
 ## SD card storage (2026-11-14)
 U-Boot leaves SDMMC0 (DesignWare MSHC, `0xFE2B0000`, 4-bit bus, source `cpll_50m`) with the card selected and in the transfer state,
-so the driver (`metal/user/src/sdcard.rs`, FIFO transfers, CMD17/18/24/25, no card re-initialisation) only sets the clock divider to 25 MHz.
+so the driver (`metallium/user/src/sdcard.rs`, FIFO transfers, CMD17/18/24/25, no card re-initialisation) only sets the clock divider to 25 MHz.
 Layout: partition 1 = boot (extlinux, kernel, dtb, initrd), **partition 2 = 20480 raw sectors at sector 294912 = Metal's
 persistent /data region** (sector 0: marker "METALSD1" + region size; then the 11264 sectors of the disk image's log-structured store).
 The block driver restores that region into the RAM disk at boot (5.5 MiB in ~1.2 s, ~4.6 MB/s) -- or initialises it from the initrd's copy
@@ -129,9 +129,9 @@ sectors 0..315391 from the SD card into RAM, `mmc write` to the eMMC, read back,
 board now boots from the eMMC with the SD card removed (SPL: "Trying to boot from MMC2 ... mmc_init: -123" = no SD, then eMMC).
 `scripts/uboot-shell.py` catches the U-Boot prompt (autoboot has no delay: it resets and retries) and runs commands;
 `scripts/install-emmc.sh [--all]` repeats the copy from an SD card (default keeps the eMMC's /data area).
-eMMC driver (`metal/user/src/emmc.rs`): standard SDHCI registers, PIO, reusing the state U-Boot leaves (it booted from the eMMC). The block
+eMMC driver (`metallium/user/src/emmc.rs`): standard SDHCI registers, PIO, reusing the state U-Boot leaves (it booted from the eMMC). The block
 driver prefers the eMMC for the persistent /data region and falls back to the SD card. Restore at boot: 5.5 MiB in 0.65 s.
-Verified: live blocks 499 -> 574 across a reset. Workflow now: develop with `metal-load.py` (no card needed); to update the standalone system, `dd` a new image to
+Verified: live blocks 499 -> 574 across a reset. Workflow now: develop with `metallium-load.py` (no card needed); to update the standalone system, `dd` a new image to
 an SD card, insert it, run `scripts/install-emmc.sh`, remove the card.
 Recovery: the SD image alone still boots the board if the eMMC is empty or damaged (boot ROM falls back to SD).
 
@@ -139,23 +139,23 @@ Recovery: the SD image alone still boots the board if the eMMC is empty or damag
 GMAC1 (DesignWare EQoS, 0xFE010000, MAC version 0x3051) + Realtek RTL8211F (PHY id 0x001cc916 at MDIO address 1; reset GPIO3_PC0 released by U-Boot).
 U-Boot leaves pins, GRF (GMAC1_CON0 = 0x2747 delays, CON1 = 0x13 RGMII) and the PHY configured; the kernel only hands the driver the MAC/DMA registers (2 pages),
 uncached descriptor memory, the packet buffers and one CRU page (RGMII speed divider: CLKSEL_CON(33) bits 5:4 = 0 / 2 / 1 for 1000 / 100 / 10 Mbit/s).
-Userspace driver `metal/user/src/gmac.rs` replaces the virtio one with the same ring interface to `netd` (RX slot i <-> RX descriptor i, frames at offset 12 of a 2 KiB
+Userspace driver `metallium/user/src/gmac.rs` replaces the virtio one with the same ring interface to `netd` (RX slot i <-> RX descriptor i, frames at offset 12 of a 2 KiB
 slot); PHY link via MDIO (BMSR + RTL8211F PHYSR page 0xa43 reg 0x1a), MAC/DMA set up as in U-Boot's eqos_start, interrupt = GIC id 64 (SPI 32).
-Verified with the laptop as DHCP server (NetworkManager "shared" profile `metal-share` on eno1, 10.42.0.1/24): link up 1000 Mbit/s full duplex, DHCP
+Verified with the laptop as DHCP server (NetworkManager "shared" profile `metallium-share` on eno1, 10.42.0.1/24): link up 1000 Mbit/s full duplex, DHCP
 DISCOVER/OFFER/REQUEST/ACK (10.42.0.221 for MAC 02:4d:65:74:61:6c), ping 4/4, 0.3 ms.
 The MAC address is a fixed locally administered one (02:4d:65:74:61:6c): two boards on one LAN would clash.
 
 ## Hardware random numbers (2026-11-14)
 Cortex-A55 has no RNDR (needs Armv8.5) and the board has no virtio-rng, so the kernel was seeding from the counter alone ("[rand] WARNING ...") and `GETRANDOM`
-(used by the browser's TLS) refused to answer. Now `metal/kernel/src/trng.rs` drives the RK3566 TRNG (`rng@fe388000`; clocks CLKGATE_CON(9) bits 10/11,
-resets SOFTRST_CON(6) bits 12/13; RNG_CTL 0x400 = 256-bit | ENABLE, START bit 0, DOUT at 0x410, sample count 1000): `platform::bytes("opt/metal/seed")`
+(used by the browser's TLS) refused to answer. Now `metallium/kernel/src/trng.rs` drives the RK3566 TRNG (`rng@fe388000`; clocks CLKGATE_CON(9) bits 10/11,
+resets SOFTRST_CON(6) bits 12/13; RNG_CTL 0x400 = 256-bit | ENABLE, START bit 0, DOUT at 0x410, sample count 1000): `platform::bytes("opt/metallium/seed")`
 absorbs 8 raw 32-byte reads into the ChaCha20 generator (conditioning: the raw bits are only ~87 % FIPS-clean) and returns 32 bytes -- after a health check
 (blocks must differ, 2048 bits within 866..1182 ones; a stuck source is refused and the old weak path is used). KASLR and `rand::init` both use it:
 "[rand] layouts seeded from: hardware-TRNG counter", no warning. Boot log shows "[trng] health check ...".
 Still missing for HTTPS: the wall clock (no RTC read, no NTP): `timer::wall_ns()` is None so the browser cannot check certificate dates.
 
 ## Network time (2026-11-14)
-No battery-backed RTC is read on this board, so `netd` runs an SNTP client (`metal/user/src/netd.rs`, `Ntp`): once DHCP has given an address it resolves
+No battery-backed RTC is read on this board, so `netd` runs an SNTP client (`metallium/user/src/netd.rs`, `Ntp`): once DHCP has given an address it resolves
 pool.ntp.org (then time.cloudflare.com, time.google.com on failure), sends a 48-byte UDP request to port 123 with a random nonce from GETRANDOM (checked
 against the answer's originate timestamp, mode/stratum/LI validated), adds half the measured round trip, and calls the new kernel syscall SETTIME (45; only the
 network service, role 19, may; value limited to 2024..2100). Repeats hourly. Boot log: "[ntp] clock set from pool.ntp.org (...)": e.g. 2026-11-14 19:11:50 UTC, 204 ms.
@@ -173,7 +173,7 @@ The wall clock is lost at power-off (set again at the next boot once the network
 - Kernel: `display::audio_clocks()` at boot (HDMI audio path + I2S0 clocks); objects OBJ_AUDIO_MMIO (I2S0 page), OBJ_AUDIO_RING
   (65 pages, DMA kind), IRQ_AUDIO (SPI 52), endpoint EP_AUDIO (=21; dynamic endpoints now start at 22, NEP 38); task 26 `audiod`
   (role 20); the shell (role 13) holds EP_AUDIO send in slot 10 and the ring in slot 11.
-- Userspace `metal/user/src/audio.rs`: `audiod` empties the shared ring into the I2S TX FIFO on the "FIFO nearly empty" IRQ
+- Userspace `metallium/user/src/audio.rs`: `audiod` empties the shared ring into the I2S TX FIFO on the "FIFO nearly empty" IRQ
   (threshold 16 of ~28); client `Player` writes frames and kicks the service only when it is idle; WAV parser + converter
   (8/16/24/32-bit PCM, mono/stereo, linear resampling to 48 kHz, volume).
 - Shell: `play -t [HZ [SEC]]` (verified audible), `play [-v PERCENT] FILE.wav` (parser/resampler NOT yet tried on hardware:
@@ -181,9 +181,9 @@ The wall clock is lost at power-off (set again at the next boot once the network
 
 ## `download` and `play URL` (2026-11-14, streaming WAV over HTTP verified audible)
 - The shell (role 13) has its own boot-time network session (`spawn::boot_net_page`; endpoint slot 12, session page slot 13).
-- `metal/user/src/httpc.rs`: polling HTTP/1.0 client over netd (DNS, TCP, redirects, plain http:// only).
+- `metallium/user/src/httpc.rs`: polling HTTP/1.0 client over netd (DNS, TCP, redirects, plain http:// only).
 - `download http://host[:port]/path [FILE]` saves into the data store (only ~5 MiB there); `play http://...wav` streams without storing.
-- Test server: `python3 -m http.server 8000 --bind 10.42.0.1` in a dir with a WAV (laptop `metal-share` link).
+- Test server: `python3 -m http.server 8000 --bind 10.42.0.1` in a dir with a WAV (laptop `metallium-share` link).
 
 ## Blue USB3 port (xHCI1, fd000000) — 2026-11-14, NOT working yet
 - Fixed: usb2phy0 *host* port (GRF 0xFDCA0004) was left suspended (0x1d1); writing 0x1ff<<16|0x1d2 in `usb::xhci_prepare` makes
@@ -203,8 +203,16 @@ The wall clock is lost at power-off (set again at the next boot once the network
 
 ## Layout 4 and a disk image over the serial line (2026-11-15)
 - The fork follows the parent tree's disk layout 4 (system partition 6 MiB, data from sector 13312: `storage.rs` `ROFS_SECTORS` / `LFS_BASE`, `main.rs` `LFS_FIRST`, loader `MAX_FILE` 8 MiB, program manager heap 4096 pages). The persisted /data region's marker records `LFS_FIRST`, so the old region on the eMMC is reinitialised once from the new disk image (settings reset).
-- `kloader` takes a disk image before the kernel: frame "MDSK", size, checksum, payload (acknowledged per 512 bytes) goes to 0x0600_1000 with a record at 0x0600_0000 (`fdt::initrd` prefers it, and `obj.rs` clears the record once the RAM disk is copied, so a later standalone boot uses the card's disk). `metal-load.py --disk FILE` sends it; `--bootstrap` first sends the kernel alone (a running kernel that predates MDSK cannot take a disk), then the disk and kernel again to the new kernel's own window. 12 MiB takes about 2.5 minutes. Nothing is written to the eMMC or SD card: a power cycle goes back to the stored system.
+- `kloader` takes a disk image before the kernel: frame "MDSK", size, checksum, payload (acknowledged per 512 bytes) goes to 0x0600_1000 with a record at 0x0600_0000 (`fdt::initrd` prefers it, and `obj.rs` clears the record once the RAM disk is copied, so a later standalone boot uses the card's disk). `metallium-load.py --disk FILE` sends it; `--bootstrap` first sends the kernel alone (a running kernel that predates MDSK cannot take a disk), then the disk and kernel again to the new kernel's own window. 12 MiB takes about 2.5 minutes. Nothing is written to the eMMC or SD card: a power cycle goes back to the stored system.
 - Loaded this way: the layout-4 image from the parent tree (`tools/mkdisk.py OUT`) with the taskbar's quick-launch strip, the Start menu groups (Programs / Documents / Settings) and the Documents submenu. Boot log: desktop up, USB mouse and keyboard, 1000 Mbit link, taskbar, icons, Files, Task Manager started. Not verified on the TV by the user yet.
 
 ## GUI performance numbers still to measure (2026-11-15)
 See `GUI-PERF-TODO.md`: the GUI spec's frame-time, fill-rate, latency and memory targets are unmeasured guesses until taken on this board.
+
+## boot-03 (2026-11-20): Metallium-OS + GlieseWM on the board (`metallium/logs/boot-03-gliesewm-on-board.txt`)
+The overlay was brought up to the general tree of that day (device-tree contract: `kmain(dtb)`, per-core stacks from RAM, new platform hooks, 16-bit object ids,
+session pages that scale with the task slots; see the general `docs/BOARD-SYNC.md`) and the general tree's GlieseWM desktop linked in
+(`DESKTOP=<GlieseWM> scripts/build-metallium.sh`, after `make desktop-lib desktop-programs disk DESKTOP=<it>` in the general tree for the library and the disk image).
+Sent over the serial loader with `scripts/metallium-load.py --reset --disk <disk.img> metallium/out/metal.img`. Result: 4 cores over PSCI, GICv3, TRNG health check OK,
+HDMI 1080p60, `[gliese] up: 1920 x 1080`, the USB keyboard and mouse found by the board's own drivers, `gliesed` and the terminal started. The board's input driver does not
+implement `INPUT_WAIT` (GlieseWM falls back to sleeping 10 ms when idle). All four cores are modelled as efficiency cores (`core_is_little` answers true).

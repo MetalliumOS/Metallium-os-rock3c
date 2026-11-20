@@ -36,5 +36,5 @@ def gen(path, prefix_filter, out_path, header_note):
     print(out_path, len([1 for k in defs if prefix_filter(k)]), 'constants')
 
 R = 'third_party/linux-ref/drivers/gpu/drm/'
-gen(R + 'bridge/synopsys/dw-hdmi.h', lambda k: k.startswith('HDMI_'), 'metal/kernel/src/dwhdmi_regs.rs', 'drivers/gpu/drm/bridge/synopsys/dw-hdmi.h (Linux)')
-gen(R + 'rockchip/rockchip_drm_vop2.h', lambda k: k.startswith(('RK3568_', 'ROCKCHIP_', 'VP_INT', 'VOP2_')), 'metal/kernel/src/vop2_regs.rs', 'drivers/gpu/drm/rockchip/rockchip_drm_vop2.h (Linux)')
+gen(R + 'bridge/synopsys/dw-hdmi.h', lambda k: k.startswith('HDMI_'), 'metallium/kernel/src/dwhdmi_regs.rs', 'drivers/gpu/drm/bridge/synopsys/dw-hdmi.h (Linux)')
+gen(R + 'rockchip/rockchip_drm_vop2.h', lambda k: k.startswith(('RK3568_', 'ROCKCHIP_', 'VP_INT', 'VOP2_')), 'metallium/kernel/src/vop2_regs.rs', 'drivers/gpu/drm/rockchip/rockchip_drm_vop2.h (Linux)')
