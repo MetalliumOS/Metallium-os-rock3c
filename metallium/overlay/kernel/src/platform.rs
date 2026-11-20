@@ -60,6 +60,12 @@ pub fn intc_name() -> &'static str {
     "GICv3"
 }
 
+/// A secret that belongs to this chip, for the data volume's encryption. Not read yet (the RK3566's one-time-programmable memory holds a chip id: the OTP controller
+/// needs a driver), so the board makes plain data volumes until it is.
+pub fn device_secret() -> Option<[u8; 32]> {
+    None
+}
+
 /// What `fetch` calls the display and the storage.
 pub fn gpu_name() -> &'static str {
     "VOP2 + DW-HDMI"
