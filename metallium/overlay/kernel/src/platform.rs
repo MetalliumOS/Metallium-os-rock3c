@@ -7,6 +7,7 @@ pub mod display;
 pub mod dwhdmi_regs;
 pub mod fdt;
 pub mod kloader;
+pub mod kloader_proto;
 pub mod net;
 pub mod sd;
 pub mod trng;

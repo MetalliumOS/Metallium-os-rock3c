@@ -1,0 +1,8 @@
+[package]
+name = "loadproto-test"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-2.0-only"
+description = "The loader protocol's receiver (the kernel's own source file) on the host, driven over stdin and stdout by scripts/test-load-protocol.py"
+
+[workspace]

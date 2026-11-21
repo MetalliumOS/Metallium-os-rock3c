@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
 //! Development hand-over: for a few hundred milliseconds after it starts, the kernel listens on the debug UART for a new
-//! kernel image (same protocol as `loader/loader.S`: "MLDR", size, checksum, payload, an acknowledgement 'K' per 512 bytes).
+//! kernel image: protocol 2 (`kloader_proto.rs`: numbered, checksummed chunks, resends, zero runs; what `scripts/metallium-load.py` speaks to a kernel that prints "(v2)"), or the
+//! old protocol 1 of `loader/loader.S` ("MLDR", size, checksum, payload, an acknowledgement 'K' per 512 bytes), which a kernel without v2 on the card still needs.
 //! If one arrives it is loaded to a free RAM area and entered with the MMU off, exactly as the bootloader would; otherwise
 //! boot continues. The same SD card image is therefore both the standalone system and the development target.
+use super::kloader_proto::{Event, Receiver, Sink, KIND_DISK, KIND_KERNEL};
 use crate::kprintln;
 use core::arch::{asm, global_asm};
 
@@ -92,19 +94,88 @@ fn receive(dst: usize, size: usize, sum: u32) -> bool {
 /// A disk image sent first ("MDSK", size, checksum, payload) is kept for the kernel that follows.
 const MAX_DISK: usize = 24 << 20; // 0x0600_1000 + 24 MiB stays below the device tree at 0x0830_0000
 
+/// Where protocol 2 puts what it receives: a disk image at the serial-disk area, a kernel at `LOAD`.
+struct Memory {
+    dst: usize,
+}
+
+impl Sink for Memory {
+    fn begin(&mut self, kind: u8, size: usize) -> bool {
+        self.dst = match kind {
+            KIND_DISK if size <= MAX_DISK => crate::platform::fdt::SERIAL_DISK_REC + 0x1000,
+            KIND_KERNEL if size <= MAX_SIZE => LOAD,
+            _ => return false,
+        };
+        true
+    }
+    fn data(&mut self, offset: usize, bytes: &[u8]) {
+        // SAFETY: `begin` accepted a transfer of at most `MAX_DISK` / `MAX_SIZE` bytes to `dst`, an area below the kernel's RAM that nothing else uses at this point of the boot;
+        // the receiver only stores chunks that lie inside the size it was told.
+        unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), (self.dst + offset) as *mut u8, bytes.len()) };
+    }
+    fn zero(&mut self, offset: usize, len: usize) {
+        // SAFETY: as above.
+        unsafe { core::ptr::write_bytes((self.dst + offset) as *mut u8, 0, len) };
+    }
+    fn reply(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            crate::uart::putc_raw(b);
+        }
+    }
+}
+
+/// The size of the transfer the receiver just finished.
+fn rx_size(rx: &Receiver) -> usize {
+    rx.size()
+}
+
 /// Listen for a kernel on the serial line (optionally after a disk image); returns if none comes.
 pub fn wait() {
-    kprintln!("[kloader] listening for a serial kernel for {WINDOW_MS} ms");
+    kprintln!("[kloader] listening for a serial kernel (v2) for {WINDOW_MS} ms");
     let mut end = counter() + freq() / 1000 * WINDOW_MS;
     let mut shift = 0u32;
+    let mut rx = Receiver::new();
+    let mut mem = Memory { dst: 0 };
     loop {
         if counter() >= end {
             return;
         }
         let Some(b) = getc(10) else { continue };
+        // protocol 2: bytes go to the receiver; while a transfer is under way (or a frame half read) every byte keeps the listener waiting, a pause of 30 s ends it
+        match rx.feed(b, &mut mem) {
+            Event::Began => {}
+            Event::Finished { kind, ok } => {
+                if !ok {
+                    kprintln!("[kloader] the checksum of the whole transfer did not match: nothing is used");
+                } else if kind == KIND_DISK {
+                    let size = crate::platform::fdt::SERIAL_DISK_REC;
+                    let len = rx_size(&rx);
+                    // SAFETY: the serial-disk record is two words at the start of the area the disk was just stored in (`Memory::begin`).
+                    unsafe {
+                        core::ptr::write_volatile((size + 8) as *mut u64, len as u64);
+                        core::ptr::write_volatile(size as *mut u64, crate::platform::fdt::SERIAL_DISK_MAGIC);
+                    }
+                    crate::cache::clean(size, len + 0x1000);
+                    kprintln!("[kloader] disk image of {len} bytes kept");
+                } else {
+                    kprintln!("[kloader] OK (v2): entering the new kernel");
+                    crate::uart::flush();
+                    let len = rx_size(&rx);
+                    crate::cache::clean(LOAD, len);
+                    let dtb = crate::platform::fdt::blob().unwrap_or(0);
+                    // SAFETY: the kernel image was stored at `LOAD` in full and its total checksum matched; `kloader_enter` turns the MMU off and jumps to it with the device tree.
+                    unsafe { kloader_enter(LOAD, dtb) }
+                }
+            }
+            Event::Nothing => {}
+        }
+        if rx.in_transfer() {
+            end = counter() + freq() * 30;
+            continue;
+        }
         shift = shift << 8 | b as u32;
         if shift == 0x4d44_534b {
-            // "MDSK": a disk image, then wait (a little longer) for the kernel
+            // "MDSK" (protocol 1): a disk image, then wait (a little longer) for the kernel
             let (Some(size), Some(sum)) = (get_u32(), get_u32()) else { return };
             let size = size as usize;
             if size == 0 || size > MAX_DISK {
@@ -126,7 +197,7 @@ pub fn wait() {
             continue;
         }
         if shift == 0x4d4c_4452 {
-            break; // "MLDR"
+            break; // "MLDR" (protocol 1)
         }
     }
     let (Some(size), Some(sum)) = (get_u32(), get_u32()) else { return };
