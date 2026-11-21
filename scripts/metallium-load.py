@@ -66,6 +66,13 @@ def main():
     if b'LOADER READY' not in buf[mark:] and b'[kloader] listening' not in buf[mark:]:
         print('\n[load] loader did not show up: is the card in with loader.img as /metal.img, and the board powered?')
         sys.exit(2)
+    # (the kernel's loader prints its banner and then listens for 400 ms; what arrives while it is still printing the banner can overrun the 16-byte receive FIFO and be lost:
+    # wait for the end of the line before sending anything)
+    if b'[kloader] listening' in buf[mark:]:
+        t_end = time.time() + 1.5
+        while b'400 ms' not in buf[buf.rfind(b'[kloader] listening'):] and time.time() < t_end:
+            pump(0.001)
+        pump(0.003)  # (the line's last two characters, CR LF)
     def send(tag, data):
         os.write(fd, tag + struct.pack('<II', len(data), sum(data) & 0xffffffff))
         t0 = time.time(); sent = 0

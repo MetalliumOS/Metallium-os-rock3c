@@ -70,6 +70,61 @@ fn chosen_u64(name: &[u8]) -> Option<u64> {
     None
 }
 
+/// The `want`-th range `(start, end)` of the `reg` properties of the tree's memory nodes (`/memory@...`), in the order the tree lists them (U-Boot fixes the banks it found in). Reads with plain loads
+/// of aligned words and bytes only: callable with the MMU off.
+pub fn memory_bank(want: usize) -> Option<(u64, u64)> {
+    let base = blob()?;
+    let (off_struct, off_strings, size_struct) = (be32(base + 8) as usize, be32(base + 12) as usize, be32(base + 36) as usize);
+    let (mut p, end) = (base + off_struct, base + off_struct + size_struct);
+    let (mut depth, mut in_memory, mut count) = (0usize, false, 0usize);
+    let (mut ac, mut sc) = (2usize, 2usize); // (#address-cells and #size-cells of the root: 2 unless it says otherwise)
+    while p < end {
+        let tok = be32(p);
+        p += 4;
+        match tok {
+            1 => {
+                let n = cstr(p);
+                depth += 1;
+                if depth == 2 && n.starts_with(b"memory") {
+                    in_memory = true;
+                }
+                p += (n.len() + 1 + 3) & !3;
+            }
+            2 => {
+                if depth == 2 {
+                    in_memory = false;
+                }
+                depth = depth.saturating_sub(1);
+            }
+            3 => {
+                let (len, nameoff) = (be32(p) as usize, be32(p + 4) as usize);
+                let data = p + 8;
+                let name = cstr(base + off_strings + nameoff);
+                if depth == 1 && name == b"#address-cells" && len == 4 {
+                    ac = be32(data) as usize;
+                } else if depth == 1 && name == b"#size-cells" && len == 4 {
+                    sc = be32(data) as usize;
+                } else if in_memory && name == b"reg" && (1..=2).contains(&ac) && (1..=2).contains(&sc) {
+                    let tuple = 4 * (ac + sc);
+                    for t in 0..len / tuple {
+                        let at = data + t * tuple;
+                        let cell = |i: usize, n: usize| (0..n).fold(0u64, |v, k| v << 32 | be32(at + 4 * (i + k)) as u64);
+                        let (start, size) = (cell(0, ac), cell(ac, sc));
+                        if count == want {
+                            return Some((start, start + size));
+                        }
+                        count += 1;
+                    }
+                }
+                p = data + ((len + 3) & !3);
+            }
+            4 => {}
+            _ => return None,
+        }
+    }
+    None
+}
+
 /// Copy `len` bytes between physical addresses (identity-mapped RAM); used to bring the initrd into memory the kernel manages.
 pub fn copy_phys(src: usize, dst: usize, len: usize) {
     unsafe { core::ptr::copy_nonoverlapping(src as *const u8, dst as *mut u8, len) };

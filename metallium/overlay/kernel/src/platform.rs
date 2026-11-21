@@ -19,12 +19,42 @@ use crate::kprintln;
 use crate::{irq, mem};
 use core::sync::atomic::{AtomicU64, Ordering};
 
-/// Bytes of RAM, from `mem::RAM_BASE`, that the kernel manages (the allocator tracks 256 MiB).
-const RAM_BYTES: u64 = 256 << 20;
+/// What the board manages as RAM, from the memory banks U-Boot put in the device tree (the ROCK 3C has 1, 2, 4 or 8 GB: the first bank is below the 4 GiB line, the rest above it, with
+/// the peripherals between). The kernel's RAM span starts at `RAM_BASE` (what lies below is U-Boot's: its load buffers and the device tree) and the peripherals' window starts at
+/// `DEVICE_START`: a bank is used only below it, so the top of the first bank (U-Boot itself lives there) is left alone, and the gap between the banks is a hole in the span.
+const DEVICE_START: u64 = 0xC000_0000;
 
-pub fn ram_size() -> Option<u64> {
-    Some(RAM_BYTES)
+/// The `i`-th usable range: a bank cut to `RAM_BASE..DEVICE_START` (for a bank that starts below the window) or whole (above it).
+fn usable_bank(i: usize) -> Option<(u64, u64)> {
+    let mut seen = 0;
+    for b in 0.. {
+        let (start, end) = fdt::memory_bank(b)?;
+        let (start, end) = (start.max(RAM_BASE as u64), if start < DEVICE_START { end.min(DEVICE_START) } else { end });
+        if end > start && end - start >= 2 << 20 {
+            if seen == i {
+                return Some((start, end & !((2 << 20) - 1)));
+            }
+            seen += 1;
+        }
+    }
+    None
 }
+
+/// The span of RAM from `RAM_BASE` to the end of the last usable bank; 256 MiB if the tree names no memory (the old behaviour).
+pub fn ram_size() -> Option<u64> {
+    let last = (0..).map_while(usable_bank).last();
+    Some(last.map_or(256 << 20, |(_, end)| end - RAM_BASE as u64))
+}
+
+/// The gap between two usable banks is not RAM (it holds the peripherals' window and the rest of the first bank's address range).
+pub fn ram_hole(i: usize) -> Option<(usize, usize)> {
+    let a = usable_bank(i)?;
+    let b = usable_bank(i + 1)?;
+    Some((a.1 as usize, b.0 as usize))
+}
+
+/// The board's devices that do DMA use 32-bit addresses: their buffers come from below 4 GiB.
+pub const DMA_LIMIT: usize = 0x1_0000_0000;
 
 // ---- the machine's description (the general platform.rs documents each) ---------------------------------------------------------------
 /// The device tree U-Boot passed in x0 is kept by `boot.S` (`dtb_ptr`, read by `fdt.rs`); it lies below the RAM the kernel manages, so nothing has to avoid it.
