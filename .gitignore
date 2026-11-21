@@ -10,3 +10,4 @@ metallium/user-target/
 metallium/out/
 metallium/logs/
 __pycache__/
+/scripts/loadproto-test/target

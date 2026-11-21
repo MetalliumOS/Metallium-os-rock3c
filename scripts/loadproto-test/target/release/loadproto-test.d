@@ -1,1 +1,0 @@
-/home/computer/Desktop/metallium-os-rock3c/scripts/loadproto-test/target/release/loadproto-test: /home/computer/Desktop/metallium-os-rock3c/scripts/loadproto-test/src/../../../metallium/overlay/kernel/src/platform/kloader_proto.rs /home/computer/Desktop/metallium-os-rock3c/scripts/loadproto-test/src/main.rs
