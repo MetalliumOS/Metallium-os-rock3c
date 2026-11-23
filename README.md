@@ -17,6 +17,7 @@ version pinned in `PROVENANCE-ROCK3C.md`. See `PORT-PLAN.md` and `HARDWARE-NOTES
 
 ```sh
 git clone https://github.com/anthonydarkoonx/metallium-os.git
+git clone https://github.com/anthonydarkoonx/metallium-networking-userspace.git   # next to metallium-os: the stack, `netd` and the HTTP client
 git clone https://github.com/anthonydarkoonx/metallium-os-rock3c.git
 METALLIUM_OS=$PWD/metallium-os metallium-os-rock3c/scripts/build-metallium.sh
 ```

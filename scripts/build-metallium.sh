@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # Builds the Metal kernel for the ROCK 3C and packages it as a bootable arm64 Image (metallium/out/metal.img).
 #
-# The OS itself is the general tree's (../kernel, ../user, ../libs): this folder only adds what is the board's own (metallium/overlay: drivers, the platform
+# The OS itself is the general tree's (../kernel, ../user, ../libs; its networking is the metallium-networking-userspace repository, which must sit next to the general tree): this folder only adds what is the board's own (metallium/overlay: drivers, the platform
 # file, the linker script, the Cargo files). The build copies the general sources into metallium/stage and lays the overlay over them; a file in the overlay
 # REPLACES the general tree's file of that name. Never edit anything in metallium/stage (it is thrown away on every build). See ../docs/BOARD-SYNC.md.
 set -e
@@ -26,6 +26,11 @@ assemble() { # assemble <kernel|user>
 }
 assemble kernel
 assemble user
+# The general tree's user image takes the network driver from the networking repository (metallium-networking-userspace, next to the general tree) and
+# re-exports it from main.rs. The board has its own driver (the overlay's netdrv.rs): drop the virtio one from that line and make the board's a module.
+grep -q '^pub use metallium_net_services::{httpc, netd, netdrv, netring};$' "$STAGE/user/src/main.rs" \
+    || { echo "user/src/main.rs of the general tree no longer re-exports the network driver as this script expects" >&2; exit 1; }
+sed -i 's#^pub use metallium_net_services::{httpc, netd, netdrv, netring};$#pub use metallium_net_services::{httpc, netd, netring};\nmod netdrv; // (the board'"'"'s own: metallium/overlay/user/src/netdrv.rs)#' "$STAGE/user/src/main.rs"
 # the general manifests, with the libs found from here, and not inside the general tree's workspace
 for part in kernel user; do
     # (every relative path, the libs and anything else the general tree's manifest names, made absolute from where it was)
@@ -35,12 +40,13 @@ done
 
 # A desktop (DESKTOP=<its repository>, e.g. ../GlieseWM) takes over the screen task, as `make run-window DESKTOP=...` does in the general tree: its library must have
 # been built there first (`make desktop-lib desktop-programs disk DESKTOP=<it>` in the general tree, which also makes the disk image with its programs).
-DESKTOP_FLAGS=""
+# (the general tree builds the user image position-independent, `-C relocation-model=pic` in its user/.cargo/config.toml; setting RUSTFLAGS replaces that, so it is repeated here)
+DESKTOP_FLAGS="-C relocation-model=pic"
 if [ -n "${DESKTOP:-}" ]; then
     DESKTOP_DIR="$(cd "$DESKTOP" && pwd)"
     DOUT="$DESKTOP_DIR/target-metallium-os/aarch64-unknown-none-softfloat/release"
     [ -f "$DOUT/libmetallium_desktop_boot.rlib" ] || { echo "no $DOUT/libmetallium_desktop_boot.rlib: run 'make desktop-lib DESKTOP=$DESKTOP' in $GENERAL first" >&2; exit 1; }
-    DESKTOP_FLAGS="-C relocation-model=pic --cfg desktop --extern metallium_desktop_boot=$DOUT/libmetallium_desktop_boot.rlib"
+    DESKTOP_FLAGS="$DESKTOP_FLAGS --cfg desktop --extern metallium_desktop_boot=$DOUT/libmetallium_desktop_boot.rlib"
     for d in "$DOUT/deps" "$DOUT"/build/*/*/out; do [ -d "$d" ] && DESKTOP_FLAGS="$DESKTOP_FLAGS -L dependency=$d"; done
 fi
 
