@@ -1,6 +1,8 @@
 # Metallium-OS drivers: Radxa ROCK 3C
 
-The board port of [Metallium-OS](https://github.com/anthonydarkoonx/metallium-os) to the Radxa ROCK 3C (Rockchip RK3566, 4x
+> Part of [Metallium-OS](https://github.com/MetalliumOS). A board port: it is not in the top-level [Metallium](https://github.com/MetalliumOS/Metallium) clone, because the QEMU build does not need it.
+
+The board port of [Metallium-OS](https://github.com/MetalliumOS/Metallium-kernel) to the Radxa ROCK 3C (Rockchip RK3566, 4x
 Cortex-A55), with HDMI output: the boot loader stages, the kernel and user-space overlays (display, eMMC and SD, USB keyboard,
 Ethernet, audio, the random number generator, the device tree reader) and the scripts that build, install and load it.
 
@@ -16,10 +18,10 @@ version pinned in `PROVENANCE-ROCK3C.md`. See `PORT-PLAN.md` and `HARDWARE-NOTES
 ## Building
 
 ```sh
-git clone https://github.com/anthonydarkoonx/metallium-os.git
-git clone https://github.com/anthonydarkoonx/metallium-networking-userspace.git   # next to metallium-os: the stack, `netd` and the HTTP client
-git clone https://github.com/anthonydarkoonx/metallium-os-rock3c.git
-METALLIUM_OS=$PWD/metallium-os metallium-os-rock3c/scripts/build-metallium.sh
+git clone https://github.com/MetalliumOS/Metallium-kernel.git
+git clone https://github.com/MetalliumOS/Metallium-networking.git   # next to Metallium-kernel: the stack, `netd` and the HTTP client
+git clone https://github.com/MetalliumOS/Metallium-os-rock3c.git
+METALLIUM_OS=$PWD/Metallium-kernel Metallium-os-rock3c/scripts/build-metallium.sh
 ```
 
 (Without `METALLIUM_OS`, the scripts take the folder this repository sits in as the Metallium-OS tree, as when it was `rock 3c test/`

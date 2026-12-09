@@ -155,7 +155,7 @@ absorbs 8 raw 32-byte reads into the ChaCha20 generator (conditioning: the raw b
 Still missing for HTTPS: the wall clock (no RTC read, no NTP): `timer::wall_ns()` is None so the browser cannot check certificate dates.
 
 ## Network time (2026-11-14)
-No battery-backed RTC is read on this board, so `netd` runs an SNTP client (`services/src/netd.rs` in the metallium-networking-userspace repository, `Ntp`): once DHCP has given an address it resolves
+No battery-backed RTC is read on this board, so `netd` runs an SNTP client (`services/src/netd.rs` in the Metallium-networking repository, `Ntp`): once DHCP has given an address it resolves
 pool.ntp.org (then time.cloudflare.com, time.google.com on failure), sends a 48-byte UDP request to port 123 with a random nonce from GETRANDOM (checked
 against the answer's originate timestamp, mode/stratum/LI validated), adds half the measured round trip, and calls the new kernel syscall SETTIME (45; only the
 network service, role 19, may; value limited to 2024..2100). Repeats hourly. Boot log: "[ntp] clock set from pool.ntp.org (...)": e.g. 2026-11-14 19:11:50 UTC, 204 ms.
@@ -181,7 +181,7 @@ The wall clock is lost at power-off (set again at the next boot once the network
 
 ## `download` and `play URL` (2026-11-14, streaming WAV over HTTP verified audible)
 - The shell (role 13) has its own boot-time network session (`spawn::boot_net_page`; endpoint slot 12, session page slot 13).
-- `services/src/httpc.rs` (metallium-networking-userspace): polling HTTP/1.0 client over netd (DNS, TCP, redirects, plain http:// only).
+- `services/src/httpc.rs` (Metallium-networking): polling HTTP/1.0 client over netd (DNS, TCP, redirects, plain http:// only).
 - `download http://host[:port]/path [FILE]` saves into the data store (only ~5 MiB there); `play http://...wav` streams without storing.
 - Test server: `python3 -m http.server 8000 --bind 10.42.0.1` in a dir with a WAV (laptop `metallium-share` link).
 

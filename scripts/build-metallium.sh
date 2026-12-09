@@ -2,14 +2,14 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # Builds the Metal kernel for the ROCK 3C and packages it as a bootable arm64 Image (metallium/out/metal.img).
 #
-# The OS itself is the general tree's (../kernel, ../user, ../libs; its networking is the metallium-networking-userspace repository, which must sit next to the general tree): this folder only adds what is the board's own (metallium/overlay: drivers, the platform
+# The OS itself is the general tree's (../kernel, ../user, ../libs; its networking is the Metallium-networking repository, which must sit next to the general tree): this folder only adds what is the board's own (metallium/overlay: drivers, the platform
 # file, the linker script, the Cargo files). The build copies the general sources into metallium/stage and lays the overlay over them; a file in the overlay
 # REPLACES the general tree's file of that name. Never edit anything in metallium/stage (it is thrown away on every build). See ../docs/BOARD-SYNC.md.
 set -e
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 # the general tree: a Metallium-OS checkout given by METALLIUM_OS, else the folder this repository sits in (the old `rock 3c test` layout)
 GENERAL="$(cd "${METALLIUM_OS:-$HERE/..}" && pwd)"
-[ -d "$GENERAL/kernel" ] && [ -d "$GENERAL/libs" ] || { echo "no Metallium-OS tree at $GENERAL: set METALLIUM_OS to a checkout of https://github.com/anthonydarkoonx/metallium-os" >&2; exit 1; }
+[ -d "$GENERAL/kernel" ] && [ -d "$GENERAL/libs" ] || { echo "no Metallium-OS tree at $GENERAL: set METALLIUM_OS to a checkout of https://github.com/MetalliumOS/Metallium-kernel" >&2; exit 1; }
 STAGE="$HERE/metallium/stage"
 OVERLAY="$HERE/metallium/overlay"
 
@@ -26,7 +26,7 @@ assemble() { # assemble <kernel|user>
 }
 assemble kernel
 assemble user
-# The general tree's user image takes the network driver from the networking repository (metallium-networking-userspace, next to the general tree) and
+# The general tree's user image takes the network driver from the networking repository (Metallium-networking, next to the general tree) and
 # re-exports it from main.rs. The board has its own driver (the overlay's netdrv.rs): drop the virtio one from that line and make the board's a module.
 grep -q '^pub use metallium_net_services::{httpc, netd, netdrv, netring};$' "$STAGE/user/src/main.rs" \
     || { echo "user/src/main.rs of the general tree no longer re-exports the network driver as this script expects" >&2; exit 1; }
