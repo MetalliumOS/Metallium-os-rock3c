@@ -1,4 +1,4 @@
-> **Note (2026-11-16):** the GUI described in these notes (compositor, taskbar, icons, browser, Settings and the 1080p desktop) has been removed from the general tree; `GUI-PERF-TODO.md` is deleted. The measurements and driver findings below stay as a record of the board work. The general tree now boots to a terminal-only screen.
+> **Note:** these notes are the board's measured facts and driver findings. The old GUI that ran on the board during bring-up (a taskbar desktop, later GlieseWM) is gone from the project; its parts were cut from this file. The desktop now is [Eclipse-shell](https://github.com/MetalliumOS/Eclipse-shell).
 
 # ROCK 3C: measured facts (first boot, 2026-11-14)
 
@@ -75,16 +75,14 @@ cleaned from the data cache after drawing): **the TV shows the test pattern** (c
 markers; colours and orientation correct, no cropping). Window/overlay registers are double buffered: they read back the old
 values until the next vsync after CFG_DONE. Colour order: memory B,G,R,X (little-endian 0x00RRGGBB), RB_SWAP = 0.
 
-## Desktop on the TV (2026-11-14, `metallium/logs/desktop-01-on-tv.txt`)
-The real Metal desktop (plum retro theme, taskbar, 7 icons, compositor, program manager) runs on the board and shows on the TV at
-1024x768, centred in the 1080p picture. How: U-Boot loads `disk.img` as the extlinux `initrd` (`INITRD=` in make-sd-image.sh);
+## Disk image as initrd, RAM disk (2026-11-14, `metallium/logs/desktop-01-on-tv.txt`)
+The OS ran from a RAM disk on the TV at 1024x768. How: U-Boot loads `disk.img` as the extlinux `initrd` (`INITRD=` in make-sd-image.sh);
 the kernel finds it through the device tree (`fdt.rs`, `/chosen/linux,initrd-start|end`; boot.S saves x0 in `dtb_ptr`) and copies it
 into managed RAM as the "blk" object; userspace `blk_driver` is a RAM-disk driver (copies between the disk and the caller's
-buffer). The display is a 1024x768 XRGB8888 buffer (kernel `display::desktop_framebuffer`) on the Esmart0 window; userspace
-`gpu_driver` only writes the presented rectangle back from the data cache. A stub input driver answers the desktop's KBD_POLL /
-INPUT_POLL with "nothing" (the desktop blocks without one). Self-test suite (`platform::interactive() == false`): 83 PASS, 9 FAIL
+buffer). The display is an XRGB8888 buffer on the Esmart0 window; userspace `gpu_driver` only writes the presented rectangle back from the
+data cache. A stub input driver answers `INPUT_POLL` with "nothing". Self-test suite (`platform::interactive() == false`): 83 PASS, 9 FAIL
 (fault-injection tests that need a real device).
-Writes to /data go to the RAM copy only (lost at reset). Missing: keyboard/mouse (USB), a real disk (SD), network, sound.
+Writes to /data go to the RAM copy only (lost at reset).
 
 ## USB works: keyboard and mouse (2026-11-14)
 - U-Boot leaves the USB 2.0 PHYs **suspended** (usb2phy1 GRF 0xFDCA8000: CON0/CON1 bits 8:0 = 0x1d1; "disable suspend" = 0x1d2)
@@ -98,19 +96,18 @@ Writes to /data go to the RAM copy only (lost at reset). Missing: keyboard/mouse
   their clocks (CRU CLKGATE_CON(10), SOFTRST_CON(9) bits 4/5) and puts the DWC3 core in host mode (GCTL.PRTCAPDIR = 1; it
   comes out of reset in device mode); the userspace xHCI driver starts both (xHCI 1.10, 64-byte contexts, 2 ports each) and has
   enumeration + HID polling written, but no device has been plugged into the blue port yet, so that path is untested.
-- Display tearing: the compositor drew into the scanned-out buffer. Now double buffered: desktop draws into a back buffer, the
+- Display tearing: the scanned-out buffer was drawn into directly. Now double buffered: the OS draws into a back buffer, the
   gpu driver copies damaged rectangles to the front buffer at the VOP2 frame-start flag (VP0 INT_RAW_STATUS bit 0) and cleans the
-  cache. New syscall SLEEP_US (44) for sub-tick sleeps keeps the CPU at ~2% while dragging windows.
+  cache. New syscall SLEEP_US (44) for sub-tick sleeps keeps the CPU at ~2% while dragging.
 
 ## Standalone boot and the one-card workflow (2026-11-14)
 `rock3c-standalone.img` (= `INITRD=<parent>/disk.img BOOTLOADER=third_party/armbian-dl/armbian-head.img scripts/make-sd-image.sh
-metallium/out/metal.img rock3c-standalone.img`) boots with nothing connected: Armbian's U-Boot -> extlinux -> `/metal.img` (the Metal kernel) with
-`/board.dtb` and `/disk.img` (initrd). Power-on to usable desktop: about 15 s. The kernel waits 400 ms at start
+metallium/out/metal.img rock3c-standalone.img`) boots with nothing connected: Armbian's U-Boot -> extlinux -> `/metal.img` (the Metallium kernel) with
+`/board.dtb` and `/disk.img` (initrd). Power-on to a running system: about 15 s. The kernel waits 400 ms at start
 (`kloader.rs`, "[kloader] listening") for a kernel on the serial line: `python3 -I scripts/metallium-load.py --reset metallium/out/metal.img`
 resets the running board (Ctrl-R x3), catches that window and replaces the kernel (~13 s transfer). So development needs no card
 swaps and the same card works standalone. The serial-only loader (`loader/`) is obsolete (kept for reference).
-The 1024x768 desktop is scaled by the VOP2 (Esmart0 scaler, bicubic horizontal / bilinear vertical) to 1440x1080, centred (4:3, black bars).
-Native 1920x1080 would need the taskbar and icons programs (hard-coded 1024/768 in the main tree) changed.
+A 1024x768 buffer is scaled by the VOP2 (Esmart0 scaler, bicubic horizontal / bilinear vertical) to 1440x1080, centred (4:3, black bars).
 
 ## SD card storage (2026-11-14)
 U-Boot leaves SDMMC0 (DesignWare MSHC, `0xFE2B0000`, 4-bit bus, source `cpll_50m`) with the card selected and in the transfer state,
@@ -147,12 +144,12 @@ The MAC address is a fixed locally administered one (02:4d:65:74:61:6c): two boa
 
 ## Hardware random numbers (2026-11-14)
 Cortex-A55 has no RNDR (needs Armv8.5) and the board has no virtio-rng, so the kernel was seeding from the counter alone ("[rand] WARNING ...") and `GETRANDOM`
-(used by the browser's TLS) refused to answer. Now `metallium/kernel/src/trng.rs` drives the RK3566 TRNG (`rng@fe388000`; clocks CLKGATE_CON(9) bits 10/11,
+(used by TLS) refused to answer. Now `metallium/kernel/src/trng.rs` drives the RK3566 TRNG (`rng@fe388000`; clocks CLKGATE_CON(9) bits 10/11,
 resets SOFTRST_CON(6) bits 12/13; RNG_CTL 0x400 = 256-bit | ENABLE, START bit 0, DOUT at 0x410, sample count 1000): `platform::bytes("opt/metallium/seed")`
 absorbs 8 raw 32-byte reads into the ChaCha20 generator (conditioning: the raw bits are only ~87 % FIPS-clean) and returns 32 bytes -- after a health check
 (blocks must differ, 2048 bits within 866..1182 ones; a stuck source is refused and the old weak path is used). KASLR and `rand::init` both use it:
 "[rand] layouts seeded from: hardware-TRNG counter", no warning. Boot log shows "[trng] health check ...".
-Still missing for HTTPS: the wall clock (no RTC read, no NTP): `timer::wall_ns()` is None so the browser cannot check certificate dates.
+Still missing for HTTPS: the wall clock (no RTC read, no NTP): `timer::wall_ns()` is None so the HTTPS client cannot check certificate dates.
 
 ## Network time (2026-11-14)
 No battery-backed RTC is read on this board, so `netd` runs an SNTP client (`services/src/netd.rs` in the Metallium-networking repository, `Ntp`): once DHCP has given an address it resolves
@@ -195,23 +192,20 @@ The wall clock is lost at power-off (set again at the next boot once the network
   (SRST_USB2PHY0_POR/_USB3OTG1), PHY tuning registers of the vendor kernel.
 - Diagnostics left in `kbd.rs` (`[xhciN] port PORTSC` change log, dump on command timeout).
 
-## Native 1080p desktop (2026-11-14) — wrap-up of the session
-- Desktop is now 1920x1080 shown 1:1 (kernel `display::DESK_W/H`, user `gpu::W/H`, FRONT_VA moved to 0xBD00_0000, SURFACE_PAGES 8000,
-  DESKTOP_HEAP_PAGES 16000, pointer step 24/42). The taskbar and icons programs adapt to the window size. NOT yet confirmed on the
-  TV by the user (text size / look unverified).
-- Open: HTTPS in the browser untested; blue USB3 port (see above); debug probes still in the boot log (`net::probe`, `usb`, xHCI dumps).
+## Wrap-up of the session (2026-11-14)
+- The display is now 1920x1080 shown 1:1 (kernel `display::DESK_W/H`, user `gpu::W/H`, FRONT_VA moved to 0xBD00_0000, SURFACE_PAGES 8000). NOT yet confirmed on the TV by the user.
+- Open: blue USB3 port (see above); debug probes still in the boot log (`net::probe`, `usb`, xHCI dumps).
 
 ## Layout 4 and a disk image over the serial line (2026-11-15)
 - The fork follows the parent tree's disk layout 4 (system partition 6 MiB, data from sector 13312: `storage.rs` `ROFS_SECTORS` / `LFS_BASE`, `main.rs` `LFS_FIRST`, loader `MAX_FILE` 8 MiB, program manager heap 4096 pages). The persisted /data region's marker records `LFS_FIRST`, so the old region on the eMMC is reinitialised once from the new disk image (settings reset).
 - `kloader` takes a disk image before the kernel: frame "MDSK", size, checksum, payload (acknowledged per 512 bytes) goes to 0x0600_1000 with a record at 0x0600_0000 (`fdt::initrd` prefers it, and `obj.rs` clears the record once the RAM disk is copied, so a later standalone boot uses the card's disk). `metallium-load.py --disk FILE` sends it; `--bootstrap` first sends the kernel alone (a running kernel that predates MDSK cannot take a disk), then the disk and kernel again to the new kernel's own window. 12 MiB takes about 2.5 minutes. Nothing is written to the eMMC or SD card: a power cycle goes back to the stored system.
-- Loaded this way: the layout-4 image from the parent tree (`tools/mkdisk.py OUT`) with the taskbar's quick-launch strip, the Start menu groups (Programs / Documents / Settings) and the Documents submenu. Boot log: desktop up, USB mouse and keyboard, 1000 Mbit link, taskbar, icons, Files, Task Manager started. Not verified on the TV by the user yet.
 
-## boot-03 (2026-11-20): Metallium-OS + GlieseWM on the board (`metallium/logs/boot-03-gliesewm-on-board.txt`)
+## boot-03 (2026-11-20): Metallium-OS with a desktop on the board (`metallium/logs/boot-03-gliesewm-on-board.txt`)
 The overlay was brought up to the general tree of that day (device-tree contract: `kmain(dtb)`, per-core stacks from RAM, new platform hooks, 16-bit object ids,
-session pages that scale with the task slots; see `docs/BOARD-SYNC.md` in [Metallium-kernel](https://github.com/MetalliumOS/Metallium-kernel/blob/main/docs/BOARD-SYNC.md)) and the general tree's GlieseWM desktop linked in
-(`DESKTOP=<GlieseWM> scripts/build-metallium.sh`, after `make desktop-lib desktop-programs disk DESKTOP=<it>` in the general tree for the library and the disk image).
+session pages that scale with the task slots; see `docs/BOARD-SYNC.md` in [Metallium-kernel](https://github.com/MetalliumOS/Metallium-kernel/blob/main/docs/BOARD-SYNC.md)) and a desktop linked in
+(`DESKTOP=<its repository> scripts/build-metallium.sh`, after `make desktop-lib desktop-programs disk DESKTOP=<it>` in the general tree for the library and the disk image).
 Sent over the serial loader with `scripts/metallium-load.py --reset --disk <disk.img> metallium/out/metal.img`. Result: 4 cores over PSCI, GICv3, TRNG health check OK,
-HDMI 1080p60, `[gliese] up: 1920 x 1080`, the USB keyboard and mouse found by the board's own drivers, `gliesed` and the terminal started. The board's input driver does not
-implement `INPUT_WAIT` (GlieseWM falls back to sleeping 10 ms when idle). All four cores are modelled as efficiency cores (`core_is_little` answers true).
+HDMI 1080p60, the desktop up at 1920 x 1080, the USB keyboard and mouse found by the board's own drivers. The board's input driver does not
+implement `INPUT_WAIT` (the desktop falls back to sleeping 10 ms when idle). All four cores are modelled as efficiency cores (`core_is_little` answers true).
 
-Data survives a power cycle on the board (2026-11-20, tested by the owner): a GlieseWM config changed with `nano $GLIESE_CONF` was still there after cycling the power. `fetch` shows the board's own names (display `VOP2 + DW-HDMI`, storage `initrd + eMMC/SD`) and `IOMMU none (no Arm SMMU; DMA unconfined)`: the RK3566 has no Arm SMMU and no Rockchip IOMMU is driven, so the board's DMA masters (eMMC/SD, GMAC, USB, I2S) are not confined as they are on QEMU.
+Data survives a power cycle on the board (2026-11-20, tested by the owner): a config file changed on the board was still there after cycling the power. `fetch` shows the board's own names (display `VOP2 + DW-HDMI`, storage `initrd + eMMC/SD`) and `IOMMU none (no Arm SMMU; DMA unconfined)`: the RK3566 has no Arm SMMU and no Rockchip IOMMU is driven, so the board's DMA masters (eMMC/SD, GMAC, USB, I2S) are not confined as they are on QEMU.
