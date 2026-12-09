@@ -30,7 +30,7 @@ Vendor U-Boot cannot boot an Image without a DTB ("FDT and ATAGS support not com
 - U-Boot's autoboot delay is 0 s, so stopping it from the serial console is a race.
 
 ## Kernel bring-up log
-- **boot-01 (2026-11-14):** the ported Metal kernel booted on the board: MMU on, KASLR moved the image, GICv3 +
+- **boot-01 (2026-11-14):** the ported Metallium kernel booted on the board: MMU on, KASLR moved the image, GICv3 +
   generic timer, zram self-tests PASS, 4 cores online over PSCI(smc), userspace servers started. The client then
   died with a data abort because `platform::interactive()` returned true (desktop mode, which needs GPU/VFS).
   Log: `metallium/logs/boot-01-first-kernel-boot.txt`.
@@ -206,12 +206,9 @@ The wall clock is lost at power-off (set again at the next boot once the network
 - `kloader` takes a disk image before the kernel: frame "MDSK", size, checksum, payload (acknowledged per 512 bytes) goes to 0x0600_1000 with a record at 0x0600_0000 (`fdt::initrd` prefers it, and `obj.rs` clears the record once the RAM disk is copied, so a later standalone boot uses the card's disk). `metallium-load.py --disk FILE` sends it; `--bootstrap` first sends the kernel alone (a running kernel that predates MDSK cannot take a disk), then the disk and kernel again to the new kernel's own window. 12 MiB takes about 2.5 minutes. Nothing is written to the eMMC or SD card: a power cycle goes back to the stored system.
 - Loaded this way: the layout-4 image from the parent tree (`tools/mkdisk.py OUT`) with the taskbar's quick-launch strip, the Start menu groups (Programs / Documents / Settings) and the Documents submenu. Boot log: desktop up, USB mouse and keyboard, 1000 Mbit link, taskbar, icons, Files, Task Manager started. Not verified on the TV by the user yet.
 
-## GUI performance numbers still to measure (2026-11-15)
-See `GUI-PERF-TODO.md`: the GUI spec's frame-time, fill-rate, latency and memory targets are unmeasured guesses until taken on this board.
-
 ## boot-03 (2026-11-20): Metallium-OS + GlieseWM on the board (`metallium/logs/boot-03-gliesewm-on-board.txt`)
 The overlay was brought up to the general tree of that day (device-tree contract: `kmain(dtb)`, per-core stacks from RAM, new platform hooks, 16-bit object ids,
-session pages that scale with the task slots; see the general `docs/BOARD-SYNC.md`) and the general tree's GlieseWM desktop linked in
+session pages that scale with the task slots; see `docs/BOARD-SYNC.md` in [Metallium-kernel](https://github.com/MetalliumOS/Metallium-kernel/blob/main/docs/BOARD-SYNC.md)) and the general tree's GlieseWM desktop linked in
 (`DESKTOP=<GlieseWM> scripts/build-metallium.sh`, after `make desktop-lib desktop-programs disk DESKTOP=<it>` in the general tree for the library and the disk image).
 Sent over the serial loader with `scripts/metallium-load.py --reset --disk <disk.img> metallium/out/metal.img`. Result: 4 cores over PSCI, GICv3, TRNG health check OK,
 HDMI 1080p60, `[gliese] up: 1920 x 1080`, the USB keyboard and mouse found by the board's own drivers, `gliesed` and the terminal started. The board's input driver does not

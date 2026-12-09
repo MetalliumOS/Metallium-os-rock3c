@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-only
-# Builds the Metal kernel for the ROCK 3C and packages it as a bootable arm64 Image (metallium/out/metal.img).
+# Builds the Metallium kernel for the ROCK 3C and packages it as a bootable arm64 Image (metallium/out/metal.img).
 #
 # The OS itself is the general tree's (../kernel, ../user, ../libs; its networking is the Metallium-networking repository, which must sit next to the general tree): this folder only adds what is the board's own (metallium/overlay: drivers, the platform
 # file, the linker script, the Cargo files). The build copies the general sources into metallium/stage and lays the overlay over them; a file in the overlay
