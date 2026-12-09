@@ -1,6 +1,6 @@
 # Metallium-OS drivers: Radxa ROCK 3C
 
-> Part of [Metallium-OS](https://github.com/MetalliumOS). A board port: it is not in the top-level [Metallium](https://github.com/MetalliumOS/Metallium) clone, because the QEMU build does not need it.
+> Part of [Metallium-OS](https://github.com/MetalliumOS). A board port: it is not in the top-level [Metallium-OS](https://github.com/MetalliumOS/Metallium-OS) clone, because the QEMU build does not need it.
 
 The board port of [Metallium-OS](https://github.com/MetalliumOS/Metallium-kernel) to the Radxa ROCK 3C (Rockchip RK3566, 4x
 Cortex-A55), with HDMI output: the boot loader stages, the kernel and user-space overlays (display, eMMC and SD, USB keyboard,
