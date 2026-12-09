@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
 """Catch the U-Boot prompt on the debug UART (resetting the board and retrying until it works: autoboot has no delay), then
-run the commands given on the command line and print what U-Boot says. Resets a running Metal kernel with Ctrl-R x3.
+run the commands given on the command line and print what U-Boot says. Resets a running Metallium kernel with Ctrl-R x3.
 
   uboot-shell.py "mmc list" "mmc dev 0" "mmc info"
 """
@@ -25,7 +25,7 @@ def main():
     def prompt_seen(): return b'=> ' in bytes(buf[-40:]).replace(b'\x03', b'')
     for attempt in range(12):
         buf.clear()
-        os.write(fd, b'\x12\x12\x12'); pump(0.3)          # a running Metal kernel resets
+        os.write(fd, b'\x12\x12\x12'); pump(0.3)          # a running Metallium kernel resets
         t0 = time.time(); got = False
         while time.time() - t0 < 40 and not got:           # spam Ctrl-C through the boot
             os.write(fd, b'\x03'); pump(0.05)

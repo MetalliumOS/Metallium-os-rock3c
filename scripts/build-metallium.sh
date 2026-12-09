@@ -38,7 +38,7 @@ for part in kernel user; do
     grep -q '^\[workspace\]' "$STAGE/$part/Cargo.toml" || printf '\n[workspace]\n' >> "$STAGE/$part/Cargo.toml"
 done
 
-# A desktop (DESKTOP=<its repository>, e.g. ../GlieseWM) takes over the screen task, as `make run-window DESKTOP=...` does in the general tree: its library must have
+# A desktop (DESKTOP=<its repository>, e.g. ../Eclipse-shell) takes over the screen task, as `make run-window DESKTOP=...` does in the general tree: its library must have
 # been built there first (`make desktop-lib desktop-programs disk DESKTOP=<it>` in the general tree, which also makes the disk image with its programs).
 # (the general tree builds the user image position-independent, `-C relocation-model=pic` in its user/.cargo/config.toml; setting RUSTFLAGS replaces that, so it is repeated here)
 DESKTOP_FLAGS="-C relocation-model=pic"
