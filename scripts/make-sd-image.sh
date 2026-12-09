@@ -3,7 +3,7 @@
 # Builds a bootable microSD image: U-Boot at sector 64 (Rockchip's layout), a GPT, and an ext4 boot
 # partition with extlinux. Usage: make-sd-image.sh <kernel Image> [out.img]. No root needed.
 # Env: DTB=<file> (default boot/rk3566-rock-3c.dtb; vendor U-Boot cannot boot an Image without one),
-#      INITRD=<file> to put on the partition as /disk.img and have U-Boot load as the initrd (Metal's RAM disk),
+#      INITRD=<file> to put on the partition as /disk.img and have U-Boot load as the initrd (Metallium's RAM disk),
 #      BOOTLOADER=<disk image> to copy sectors 64..32767 from (e.g. Armbian's, which is known to boot this board).
 set -e
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
@@ -27,7 +27,7 @@ $INITRD_LINE
 CONF
 START=32768                       # sector 32768 = 16 MiB, after U-Boot (sector 64 .. ~9.6 MB)
 PART_MB=128
-DATA_START=$((START + PART_MB*2048))   # partition 2: Metal's persistent /data region (raw sectors, 10 MiB; the block driver initialises it on first use)
+DATA_START=$((START + PART_MB*2048))   # partition 2: Metallium's persistent /data region (raw sectors, 10 MiB; the block driver initialises it on first use)
 DATA_SECTORS=20480
 rm -f "$OUT"; truncate -s $(( (DATA_START + DATA_SECTORS) / 2048 + 1 ))M "$OUT"
 sfdisk -q "$OUT" <<SFD

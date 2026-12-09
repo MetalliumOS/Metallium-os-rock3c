@@ -4,7 +4,7 @@ Goal: boot Metallium-OS on a ROCK 3C, see its display on a TV over HDMI, measure
 
 ## Boot chain
 BootROM -> `idbloader.img` (DDR blob + U-Boot SPL) -> `u-boot.itb` (U-Boot proper + BL31) -> `booti`
-of the Metal `Image`, DTB pointer in `x0`. Media: microSD.
+of the Metallium `Image`, DTB pointer in `x0`. Media: microSD.
 
 ## Milestones
 1. Folder, licence, provenance (this commit).
@@ -13,10 +13,10 @@ of the Metal `Image`, DTB pointer in `x0`. Media: microSD.
 4. DTB parser, RAM map from DTB, MMU, GICv3, generic timer, one core.
 5. Secondary cores via PSCI (`smc`).
 6. **HDMI, phase A (first sight on the TV):** have U-Boot bring up VOP2 + HDMI and a framebuffer
-   (U-Boot video console), then hand the framebuffer address/size/stride/format to Metal (from the
-   DTB `simple-framebuffer` node U-Boot fixes up, or `bdinfo`). Metal maps it as its existing
+   (U-Boot video console), then hand the framebuffer address/size/stride/format to Metallium (from the
+   DTB `simple-framebuffer` node U-Boot fixes up, or `bdinfo`). Metallium maps it as its existing
    framebuffer object and draws; the display hardware keeps scanning out after the jump, provided
-   Metal does not touch the display clocks, power domains or that memory. Replaces `gpu.rs`
+   Metallium does not touch the display clocks, power domains or that memory. Replaces `gpu.rs`
    (virtio-gpu) with a "linear framebuffer" backend. Fixed mode (e.g. 1080p60 or the TV's EDID mode).
 7. SD card driver (DWCMSHC/SDHCI), mount EROFS/LFS image.
 8. **HDMI, phase B (native):** own VOP2 + DW-HDMI + Innosilicon HDMI PHY + CRU clock + EDID driver,
@@ -36,7 +36,7 @@ of the Metal `Image`, DTB pointer in `x0`. Media: microSD.
 ## Revision (2026-11-14): HDMI and USB are required, and U-Boot cannot give us a screen
 
 Mainline U-Boot has **no VOP2/HDMI driver for RK3566/RK3568** (only clock code), so there is no
-"U-Boot sets up the framebuffer" shortcut. Metal needs its own drivers. Goal: TV + USB mouse + USB
+"U-Boot sets up the framebuffer" shortcut. Metallium needs its own drivers. Goal: TV + USB mouse + USB
 keyboard. Order of work:
 
 1. [done] U-Boot builds (`scripts/build-uboot.sh` -> `boot/`).

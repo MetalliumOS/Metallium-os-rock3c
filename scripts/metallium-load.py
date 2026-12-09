@@ -212,7 +212,7 @@ def main():
 
     if a.reset:
         print('[load] resetting the board ...')
-        os.write(fd, b'\x12\x12\x12'); pump(0.3)   # a running Metal kernel resets on Ctrl-R x3
+        os.write(fd, b'\x12\x12\x12'); pump(0.3)   # a running Metallium kernel resets on Ctrl-R x3
         os.write(fd, b'MRST'); pump(0.3)            # the loader resets on "MRST"
 
     print(f'[load] waiting up to {a.wait}s for "LOADER READY" ({len(img)} bytes to send) ...')
