@@ -50,9 +50,16 @@ pub fn probe() {
     let (g, sel, rst) = (rd(CRU + 0x300 + 4 * 17), rd(CRU + 0x100 + 4 * 33), rd(CRU + 0x400 + 4 * 14));
     kprintln!("[net] CRU: CLKGATE_CON(17)={g:#x} (aclk bit 3, pclk bit 4, 2top bit 5, refout bit 10; 0 = running)  CLKSEL_CON(33)={sel:#x}  SOFTRST_CON(14)={rst:#x} (bit 12 = GMAC1 aclk reset)");
     kprintln!("[net] GRF: GMAC1_CON0={:#x} GMAC1_CON1={:#x}   GPIO3 DR_H={:#x} DDR_H={:#x} (PHY reset = bit 0)", rd(GRF + 0x388), rd(GRF + 0x38c), rd(GPIO3 + 4), rd(GPIO3 + 0xc));
-    if g & (1 << 3 | 1 << 4) != 0 || rst & (1 << 12) != 0 {
-        kprintln!("[net] MAC clocks gated or in reset: not touching the MAC registers");
-        return;
+    if g & (1 << 3 | 1 << 4) != 0 || rst & (1 << 12) != 0 || rd(GRF + 0x388) & 0xffff == 0 {
+        // U-Boot leaves the MAC running only if it used the network (a boot from a card does not; its `dhcp` stops the MAC again): bring it up as it would
+        // (the clocks that matter are ungated at reset, the RGMII delays and mode are the values read from a working boot, `HARDWARE-NOTES.md`)
+        kprintln!("[net] MAC clocks gated or in reset: releasing the reset, RGMII mode and delays");
+        wr(GRF + 0x388, 0xffff << 16 | 0x2747); // GMAC1_CON0: TX/RX delays
+        wr(GRF + 0x38c, 0xffff << 16 | 0x13); // GMAC1_CON1: RGMII, 125 MHz from the PHY
+        wr(CRU + 0x300 + 4 * 17, (1 << 3 | 1 << 4 | 1 << 5 | 1 << 10) << 16); // ungate the MAC's clocks (a set mask bit with a 0 value)
+        wr(CRU + 0x400 + 4 * 14, 1 << (12 + 16)); // release the GMAC1 aclk reset
+        delay_ms(20);
+        kprintln!("[net] now: CLKGATE_CON(17)={:#x} SOFTRST_CON(14)={:#x} GRF CON0={:#x} CON1={:#x}", rd(CRU + 0x300 + 4 * 17), rd(CRU + 0x400 + 4 * 14), rd(GRF + 0x388), rd(GRF + 0x38c));
     }
     kprintln!("[net] MAC: VERSION={:#x} HW_FEATURE0={:#x} 1={:#x} 2={:#x} CONFIG={:#x} PACKET_FILTER={:#x}", rd(GMAC + 0x110), rd(GMAC + 0x11c), rd(GMAC + 0x120), rd(GMAC + 0x124), rd(GMAC), rd(GMAC + 8));
     for phy in [1u32, 0, 2, 3] {

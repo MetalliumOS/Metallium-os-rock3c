@@ -218,3 +218,10 @@ The overlays had fallen behind the general tree (block and network rings, five-p
 - `user/src/netdrv.rs`: frames go to `netd` as `OP_RX` entries and come back as `OP_TX`, on the shared `dring` page; room for every transmit in flight is kept in the completion ring; the protocol version is written. A link change completes what was queued.
 - `GPU_HELLO` and `INPUT_HELLO` answered. Not done on the board: fences, asynchronous present, `GPU_FLIP` (Eclipse falls back to plain presents).
 Verified only by `scripts/build-metallium.sh` succeeding against the general tree at its 2026-12-11 state. Next on the board: load it with `metallium-load.py` and look for `[blk] ...`, `[net] link up`, `[eclipse] up`.
+
+### First run of the ring drivers on the board, 2026-12-11
+Booted from U-Boot over the serial line without installing anything: at the prompt `loady` (YMODEM, 1.5 Mbaud: the kernel 30 s, the 12 MiB disk 146 s) to 0x02000000 and 0x12180000, `fdt move` of U-Boot's own tree to `$fdt_addr_r`, `booti 0x02000000 0x12180000:<size> 0x12000000`. (A reset from a running Metallium goes back to U-Boot and its eMMC Linux: this U-Boot is mainline 2026.10 with the eMMC's Arch install, not Armbian's.)
+- Block on `dring`: rofs and lfs mount through the rings, the VFS tests pass (including system-image runs), `/data` restored from the eMMC at the next boot (5632 KiB in 63 ticks). The first run wrote the region to the eMMC at sector 294912, inside what the Arch install had there.
+- U-Boot's `dhcp` with no cable leaves the MAC stopped (GMAC1 aclk reset asserted, GRF CON0/CON1 cleared); `platform/net.rs` `probe()` now releases the reset and writes the RGMII values itself (CON0 0x2747, CON1 0x13) when it finds that. Result: MAC version 0x3051, PHY id 001c:c916.
+- Not yet seen: a link, DHCP and ping through the new `dring` net driver (no cable was plugged in). HDMI: the PHY i2c writes time out and the PLL does not lock with this U-Boot (it does not set up the display clocks the way Armbian's did): not looked at.
+
