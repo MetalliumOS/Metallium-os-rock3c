@@ -1583,6 +1583,9 @@ pub fn kbd_driver() -> ! {
             h.poll(&mut k);
         }
         match m.w[0] {
+            INPUT_HELLO => {
+                reply(if m.w[1] == crate::proto::input::VERSION as u64 { [0, crate::proto::input::VERSION as u64, 0] } else { [crate::proto::HELLO_VERSION, crate::proto::input::VERSION as u64, 0] });
+            }
             KBD_POLL => {
                 reply(k.take());
             }

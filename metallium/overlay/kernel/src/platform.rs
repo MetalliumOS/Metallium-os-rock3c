@@ -209,6 +209,11 @@ pub fn psci_power(reset: bool) {
     unsafe { core::arch::asm!("smc #0", inout("x0") func => _, inout("x1") 0u64 => _, inout("x2") 0u64 => _, inout("x3") 0u64 => _, lateout("x4") _, lateout("x5") _, lateout("x6") _, lateout("x7") _, lateout("x8") _, lateout("x9") _, lateout("x10") _, lateout("x11") _, lateout("x12") _, lateout("x13") _, lateout("x14") _, lateout("x15") _, lateout("x16") _, lateout("x17") _, options(nostack)) };
 }
 
+/// Restart into the boot loader's own menu: this board has none the kernel can reach, so a plain restart (as on QEMU).
+pub fn reboot_bootloader() {
+    psci_power(true);
+}
+
 /// Whether the firmware knows a core `core` (PSCI AFFINITY_INFO answers INVALID_PARAMETERS for one that does not exist).
 pub fn psci_core_exists(core: usize) -> bool {
     let r: i64;
@@ -341,13 +346,16 @@ fn board_devices() {
                     set(OBJ_BLK_MMIO, ObjKind::Dma, pa, pages, 0); // (the RAM disk itself, where the virtio-blk BAR was)
                     set(OBJ_BLK_PCICFG, ObjKind::Ram, dummy_page(), 1, 0);
                     set(OBJ_BLK_RING, ObjKind::Dma, dummy_page(), 1, 0);
+                    // one object per client: `BLK_BUF_PAGES` pages of data, then the page of the client's request rings (as the general tree's `setup_blk`)
                     for o in [OBJ_BLK_BUF_ROFS, OBJ_BLK_BUF_LFS, OBJ_BLK_BUF_CLIENT] {
-                        set(o, ObjKind::Dma, dummy_page(), 1, 0);
+                        set(o, ObjKind::Dma, mem::alloc_contig(BLK_BUF_PAGES + 1, mem::OWNER_KERNEL).expect("dma buf"), BLK_BUF_PAGES + 1, 0);
                     }
-                    for o in [OBJ_SHM_ROFS, OBJ_SHM_LFS, OBJ_SHM_ROFS_VFS, OBJ_SHM_LFS_VFS, OBJ_SHM_VFS_CLIENT, OBJ_SHM_VFS_PROGRAM, OBJ_SHM_BENCH, OBJ_SHM_VFS_SHELL, OBJ_SHM_SPIN].into_iter() {
-                        set(o, ObjKind::Ram, dummy_page(), 1, 0);
+                    for o in [OBJ_SHM_ROFS, OBJ_SHM_LFS, OBJ_SHM_VFS_CLIENT, OBJ_SHM_VFS_PROGRAM, OBJ_SHM_BENCH, OBJ_SHM_VFS_SHELL, OBJ_SHM_SPIN] {
+                        set(o, ObjKind::Ram, mem::alloc(mem::OWNER_KERNEL).expect("shm page"), 1, 0);
                     }
-                    crate::obj::make_sessions(OBJ_SHM_VFS_REGION, OBJ_SHM_VFS_PROG0); // (one page per program slot: the count follows the task slots)
+                    set(OBJ_SHM_ROFS_VFS, ObjKind::Ram, mem::alloc_contig(ROFS_VFS_PAGES, mem::OWNER_KERNEL).expect("rofs-vfs shm"), ROFS_VFS_PAGES, 0);
+                    set(OBJ_SHM_LFS_VFS, ObjKind::Ram, mem::alloc_contig(LFS_VFS_PAGES, mem::OWNER_KERNEL).expect("lfs-vfs shm"), LFS_VFS_PAGES, 0);
+                    crate::obj::make_sessions(OBJ_SHM_VFS_REGION, OBJ_SHM_VFS_PROG0, FS_SESSION_PAGES); // (the pages per program slot: the count follows the task slots)
                     set(OBJ_SDMMC_MMIO, ObjKind::Mmio, 0xFE2B_0000, 1, 0); // the SD card
                     set(OBJ_EMMC_MMIO, ObjKind::Mmio, 0xFE31_0000, 1, 0); // the eMMC (preferred for the persistent data region)
                     kprintln!("[dev] RAM disk: {} KiB from the bootloader's initrd at {start:#x}, copied to {pa:#x}", len / 1024);
@@ -372,9 +380,9 @@ fn board_devices() {
                 (Some(desc), Some(bufs)) => {
                     set(OBJ_NET_QUEUES, ObjKind::Mmio, desc, 2, 0); // descriptor rings, uncached (the MAC does not snoop caches)
                     set(OBJ_NET_BUFS, ObjKind::Dma, bufs, NET_BUF_PAGES, 0); // packet buffers shared with netd
-                    set(OBJ_NET_RING, ObjKind::Ram, dummy_page(), 1, 0);
+                    set(OBJ_NET_RING, ObjKind::Ram, mem::alloc(mem::OWNER_KERNEL).expect("net ring"), 1, 0);
                     set(OBJ_NET_CRU, ObjKind::Mmio, 0xFDD2_0000, 1, 0);
-                    crate::obj::make_sessions(OBJ_SHM_NET_REGION, OBJ_SHM_NET_PROG0);
+                    crate::obj::make_sessions(OBJ_SHM_NET_REGION, OBJ_SHM_NET_PROG0, 1);
                     irq::register(IRQ_NET as usize, 32 + 32); // GMAC1 "macirq": SPI 32
                 }
                 _ => {

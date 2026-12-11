@@ -209,3 +209,12 @@ HDMI 1080p60, the desktop up at 1920 x 1080, the USB keyboard and mouse found by
 implement `INPUT_WAIT` (the desktop falls back to sleeping 10 ms when idle). All four cores are modelled as efficiency cores (`core_is_little` answers true).
 
 Data survives a power cycle on the board (2026-11-20, tested by the owner): a config file changed on the board was still there after cycling the power. `fetch` shows the board's own names (display `VOP2 + DW-HDMI`, storage `initrd + eMMC/SD`) and `IOMMU none (no Arm SMMU; DMA unconfined)`: the RK3566 has no Arm SMMU and no Rockchip IOMMU is driven, so the board's DMA masters (eMMC/SD, GMAC, USB, I2S) are not confined as they are on QEMU.
+
+## Following the general tree, 2026-12-11 (compiled, not run on the board)
+
+The overlays had fallen behind the general tree (block and network rings, five-page file sessions, new `make_sessions`, `reboot_bootloader`) and the board image did not build. Now:
+- `kernel/src/platform.rs`: the VFS/system-image/lfs objects and the three block buffers (`BLK_BUF_PAGES + 1` pages, the last one for the client's rings) are real memory as in the general `setup_blk`; the network ring page is a real page; `make_sessions` takes the stride; `reboot_bootloader` is a plain PSCI restart.
+- `user/src/blk.rs`: serves the clients' `dring` request rings (`BLK_ATTACH` with the protocol version and an instance number, `BLK_KICK`, read/write/flush) besides the older one-request calls. A request is a copy to or from the RAM disk and, inside the `/data` region, a write to the eMMC or SD card that has finished before the completion is pushed; a flush therefore only answers. (The eMMC's own cache is not flushed: not done.)
+- `user/src/netdrv.rs`: frames go to `netd` as `OP_RX` entries and come back as `OP_TX`, on the shared `dring` page; room for every transmit in flight is kept in the completion ring; the protocol version is written. A link change completes what was queued.
+- `GPU_HELLO` and `INPUT_HELLO` answered. Not done on the board: fences, asynchronous present, `GPU_FLIP` (Eclipse falls back to plain presents).
+Verified only by `scripts/build-metallium.sh` succeeding against the general tree at its 2026-12-11 state. Next on the board: load it with `metallium-load.py` and look for `[blk] ...`, `[net] link up`, `[eclipse] up`.

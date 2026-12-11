@@ -5,6 +5,7 @@
 //! `HDR` of a 2 KiB slot. The kernel hands over the registers, the descriptor memory (uncached), the packet buffers and the
 //! clock controller page (for the RGMII speed divider). U-Boot leaves the pins, clocks, GRF and the PHY configured; the MAC
 //! and DMA setup follows U-Boot's dwc_eth_qos.c (eqos_start), the PHY status uses the RTL8211F's PHYSR (page 0xa43, reg 0x1a).
+use crate::dring::{self, status, Entry, Next, Push, Server};
 use crate::netring::*;
 use crate::*;
 use core::ptr::{read_volatile, write_volatile};
@@ -79,6 +80,10 @@ struct Gmac {
     tx_tail: usize,
     tx_slot: [u16; NTXD],
     link_checked: u64,
+    srv: Server,
+    /// Transmit slots netd gave and the MAC has not finished with (`tx_inflight` counts them): the completion ring always keeps room for these.
+    tx_busy: [bool; NTX],
+    tx_inflight: usize,
 }
 
 impl Gmac {
@@ -166,6 +171,23 @@ impl Gmac {
         }
         if moved {
             self.w(DMA_RX_TAIL, self.desc_pa(RX_DESC, self.rx_arm));
+        }
+    }
+
+    /// The completion of transmit slot `slot` (the room for it was kept: see `tx_inflight`).
+    fn finish_tx(&mut self, slot: usize) {
+        if slot < NTX && self.tx_busy[slot] {
+            self.tx_busy[slot] = false;
+            self.tx_inflight -= 1;
+            let e = Entry { cookie: slot as u64, offset: ((NRX + slot) * SLOT) as u32, op: OP_TX, status: status::OK, ..Entry::default() };
+            let _ = self.srv.cq.push_quiet(&e);
+        }
+    }
+
+    /// Answer a request with an error, if the completion ring has room beyond what the transmits in flight need (else it is dropped).
+    fn refuse(&mut self, e: &Entry, st: u16) {
+        if self.srv.cq.space().is_some_and(|s| s > self.tx_inflight) {
+            let _ = self.srv.cq.push_quiet(&e.done(st, 0));
         }
     }
 
@@ -270,10 +292,11 @@ fn init() -> Result<Gmac, &'static str> {
         return Err("cap_info failed");
     }
     let ring = va(RING_VA);
-    for r in [RXQ, RXFREE, TXQ, TXDONE] {
-        // SAFETY: the ring page is mapped at RING_VA; `r` is one of its ring offsets.
-        unsafe { Ring::at(ring + r) }.reset();
-    }
+    // SAFETY: RING_VA is the page mapped (checked) from capability 5, 4096 bytes and page aligned; the rings are made afresh (a crashed predecessor's are gone) before netd is told the driver is up.
+    unsafe { dring::init(ring as *mut u8, NET_CLASS) };
+    // SAFETY: the same page, just initialised for this class.
+    let srv = unsafe { Server::open(ring as *mut u8, NET_CLASS, 0) }.map_err(|_| "the ring page is not ours")?;
+    // SAFETY: INFO..PROTO are inside the page (checked by the net-ring crate's tests) and after the part `dring::init` clears; netd waits for READY, which is written last, behind the fence.
     unsafe {
         let m = (ring + INFO) as *mut u8;
         for i in 0..6 {
@@ -281,6 +304,7 @@ fn init() -> Result<Gmac, &'static str> {
         }
         let epoch = read_volatile((ring + EPOCH) as *const u32);
         write_volatile((ring + EPOCH) as *mut u32, epoch.wrapping_add(1));
+        write_volatile((ring + PROTO) as *mut u32, PROTO_VERSION);
         core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
         write_volatile((ring + READY) as *mut u32, 1);
     }
@@ -303,6 +327,9 @@ fn init() -> Result<Gmac, &'static str> {
         tx_tail: 0,
         tx_slot: [0; NTXD],
         link_checked: 0,
+        srv,
+        tx_busy: [false; NTX],
+        tx_inflight: 0,
     })
 }
 
@@ -317,8 +344,6 @@ pub fn net_driver() -> ! {
     };
     let id = (g.mdio_read(2), g.mdio_read(3));
     println!("[net] PHY id {:04x?}:{:04x?}, MAC {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}, {NRX} receive and {NTX} transmit buffers", id.0.unwrap_or(0), id.1.unwrap_or(0), MAC_ADDR[0], MAC_ADDR[1], MAC_ADDR[2], MAC_ADDR[3], MAC_ADDR[4], MAC_ADDR[5]);
-    // SAFETY: the ring page is mapped at RING_VA; each offset is one of its rings.
-    let (rxq, rxfree, txq, txdone) = unsafe { (Ring::at(va(RING_VA) + RXQ), Ring::at(va(RING_VA) + RXFREE), Ring::at(va(RING_VA) + TXQ), Ring::at(va(RING_VA) + TXDONE)) };
     let mut last_event = 0u64;
     let mut last_state: Option<(u32, bool)> = None;
     loop {
@@ -339,6 +364,11 @@ pub fn net_driver() -> ! {
                         println!("[net] link up: {s} Mbit/s, {} duplex", if f { "full" } else { "half" });
                         if g.up {
                             g.stop();
+                            // (the new link starts the descriptor rings afresh: what was queued on the old one will never go)
+                            while g.tx_head != g.tx_tail {
+                                g.finish_tx(g.tx_slot[g.tx_head] as usize);
+                                g.tx_head = (g.tx_head + 1) % NTXD;
+                            }
                         }
                         let ok = g.bring_up(s, f);
                         println!("[net] MAC {}", if ok { "running" } else { "FAILED to start" });
@@ -348,7 +378,7 @@ pub fn net_driver() -> ! {
                         g.stop();
                         // frames queued for sending will never go: report them done
                         while g.tx_head != g.tx_tail {
-                            let _ = txdone.push(g.tx_slot[g.tx_head] as u32);
+                            g.finish_tx(g.tx_slot[g.tx_head] as usize);
                             g.tx_head = (g.tx_head + 1) % NTXD;
                         }
                     }
@@ -358,7 +388,7 @@ pub fn net_driver() -> ! {
         }
         let mut news = false;
         if g.up {
-            // frames the MAC received
+            // frames the MAC received go to netd as `OP_RX` while the completion ring has room beyond what the transmits in flight will need
             while g.rx_next != g.rx_arm {
                 let i = g.rx_next;
                 let d3 = g.des(RX_DESC, i, 3);
@@ -371,67 +401,87 @@ pub fn net_driver() -> ! {
                 if good {
                     let (bva, _) = g.rx_buf(i);
                     crate::dma::flush(bva, len); // drop any stale lines: the DMA wrote memory
-                    if rxq.push(entry(i, len + HDR)) {
+                    let room = g.srv.cq.space().is_some_and(|s| s > g.tx_inflight);
+                    let e = Entry { cookie: i as u64, offset: (i * SLOT) as u32, len: (len + HDR) as u32, op: OP_RX, status: status::OK, ..Entry::default() };
+                    if room && matches!(g.srv.cq.push_quiet(&e), Push::Done { .. }) {
                         g.held[i] = true;
+                        news = true;
+                    } // else netd is behind: the frame is dropped and the slot goes back to the MAC
+                }
+            }
+            // frames the MAC has sent: the completions of netd's `OP_TX`
+            while g.tx_head != g.tx_tail && g.des(TX_DESC, g.tx_head, 3) & OWN == 0 {
+                g.finish_tx(g.tx_slot[g.tx_head] as usize);
+                news = true;
+                g.tx_head = (g.tx_head + 1) % NTXD;
+            }
+            // what netd asks: receive slots it has finished with, frames to send
+            let mut sent = false;
+            for _ in 0..dring::ENTRIES {
+                let Next::Request(t) = g.srv.take() else { break };
+                let e = t.entry;
+                match e.op {
+                    OP_RX_RELEASE => {
+                        let slot = e.cookie as usize;
+                        if slot < NRXD && g.held[slot] {
+                            g.held[slot] = false;
+                        }
+                    }
+                    OP_TX => {
+                        let (slot, len) = (tx_slot(e.offset), e.len as usize);
+                        let ok = slot.is_some_and(|s| !g.tx_busy[s]) && len > 0 && len + HDR <= SLOT && e.span(BUF_BYTES as u32).is_some() && (g.tx_tail + 1) % NTXD != g.tx_head;
+                        let Some(slot) = slot.filter(|_| ok) else {
+                            g.refuse(&e, status::BAD_RANGE);
+                            news = true;
+                            continue;
+                        };
+                        let off = (NRX + slot) * SLOT + HDR;
+                        crate::dma::clean(g.bufs + off, len); // the MAC reads memory, not the caches
+                        let t = g.tx_tail;
+                        g.tx_slot[t] = slot as u16;
+                        g.tx_busy[slot] = true;
+                        g.tx_inflight += 1;
+                        g.desc_w(TX_DESC, t, [g.bufs_pa + off as u32, 0, len as u32 | IOC, OWN | FD | LD | len as u32]);
+                        g.tx_tail = (t + 1) % NTXD;
+                        sent = true;
+                    }
+                    _ => {
+                        g.refuse(&e, status::BAD_OP);
                         news = true;
                     }
                 }
             }
-            // slots netd has finished with go back to the MAC
-            while let Some(v) = rxfree.pop() {
-                let (slot, _) = unpack(v);
-                if slot < NRXD {
-                    g.held[slot] = false;
-                }
-            }
             g.arm_free();
-            // frames the MAC has sent
-            while g.tx_head != g.tx_tail && g.des(TX_DESC, g.tx_head, 3) & OWN == 0 {
-                if txdone.push(g.tx_slot[g.tx_head] as u32) {
-                    news = true;
-                    g.tx_head = (g.tx_head + 1) % NTXD;
-                } else {
-                    break;
-                }
-            }
-            // frames netd wants sent
-            let mut sent = false;
-            while (g.tx_tail + 1) % NTXD != g.tx_head {
-                let Some(v) = txq.pop() else { break };
-                let (slot, len) = unpack(v);
-                if slot >= NTX || len == 0 || len + HDR > SLOT {
-                    continue;
-                }
-                let off = (NRX + slot) * SLOT + HDR;
-                crate::dma::clean(g.bufs + off, len); // the MAC reads memory, not the caches
-                let t = g.tx_tail;
-                g.tx_slot[t] = slot as u16;
-                g.desc_w(TX_DESC, t, [g.bufs_pa + off as u32, 0, len as u32 | IOC, OWN | FD | LD | len as u32]);
-                g.tx_tail = (t + 1) % NTXD;
-                sent = true;
-            }
             if sent {
                 g.w(DMA_TX_TAIL, g.desc_pa(TX_DESC, g.tx_tail));
             }
         } else {
             // no link: frames netd queues are dropped (and reported done), received slots are returned
-            while let Some(v) = txq.pop() {
-                let (slot, _) = unpack(v);
-                if txdone.push(slot as u32) {
-                    news = true;
-                }
-            }
-            while let Some(v) = rxfree.pop() {
-                let (slot, _) = unpack(v);
-                if slot < NRXD {
-                    g.held[slot] = false;
+            for _ in 0..dring::ENTRIES {
+                let Next::Request(t) = g.srv.take() else { break };
+                let e = t.entry;
+                match e.op {
+                    OP_RX_RELEASE => {
+                        let slot = e.cookie as usize;
+                        if slot < NRXD {
+                            g.held[slot] = false;
+                        }
+                    }
+                    OP_TX => {
+                        g.refuse(&e, status::IO);
+                        news = true;
+                    }
+                    _ => {
+                        g.refuse(&e, status::BAD_OP);
+                        news = true;
+                    }
                 }
             }
         }
         let now = ticks();
         if news || now != last_event {
             last_event = now;
-            let _ = send(0, [NET_EVENT, rxq.len() as u64, 0]);
+            let _ = send(0, [NET_EVENT, g.srv.cq.space().map_or(0, |s| (dring::ENTRIES - s) as u64), 0]);
         }
     }
 }
