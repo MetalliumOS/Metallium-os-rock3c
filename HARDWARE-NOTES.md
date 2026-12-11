@@ -226,3 +226,6 @@ Booted from U-Boot over the serial line without installing anything: at the prom
 - **Ethernet verified through the `dring` net driver** (cable to the laptop, NetworkManager `metal-share` on eno1): link 1000 Mbit/s full duplex, DHCP lease 10.42.0.221, NTP set the clock, ping from the laptop. The first try with the MAC's own delay lines on (GRF CON1 0x13, as the old Armbian boot had) sent frames the laptop never saw and received nothing: this U-Boot's device tree says `rgmii-id` (the PHY adds the delays, U-Boot's driver configures it so) and the MAC must add none: CON0 0, CON1 0x10. The net driver prints a status line and the MAC's counters every 5 s (frames taken from netd, sent, received; MTL and MAC debug words, MMC counters).
 - (Old line, superseded:) no cable was plugged in at first. HDMI: the PHY i2c writes time out and the PLL does not lock with this U-Boot (it does not set up the display clocks the way Armbian's did): not looked at.
 
+
+### Block driver loop: a client with a corrupt completion ring, 2026-12-11
+Found on the phone (same loop): a client whose completion ring reports no space because its consumer index is corrupt (the protocol test rewrites the ring page) was skipped, never dropped, so the driver spun without ever calling `recv`. It is dropped now. Compiled only on this board; the self-test suite has not been run here with the rings.
