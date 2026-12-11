@@ -84,6 +84,10 @@ struct Gmac {
     /// Transmit slots netd gave and the MAC has not finished with (`tx_inflight` counts them): the completion ring always keeps room for these.
     tx_busy: [bool; NTX],
     tx_inflight: usize,
+    /// Counters for the status line: frames taken from netd, sent by the MAC, received.
+    n_tx: u32,
+    n_sent: u32,
+    n_rx: u32,
 }
 
 impl Gmac {
@@ -330,6 +334,9 @@ fn init() -> Result<Gmac, &'static str> {
         srv,
         tx_busy: [false; NTX],
         tx_inflight: 0,
+        n_tx: 0,
+        n_sent: 0,
+        n_rx: 0,
     })
 }
 
@@ -404,6 +411,7 @@ pub fn net_driver() -> ! {
                     let room = g.srv.cq.space().is_some_and(|s| s > g.tx_inflight);
                     let e = Entry { cookie: i as u64, offset: (i * SLOT) as u32, len: (len + HDR) as u32, op: OP_RX, status: status::OK, ..Entry::default() };
                     if room && matches!(g.srv.cq.push_quiet(&e), Push::Done { .. }) {
+                        g.n_rx += 1;
                         g.held[i] = true;
                         news = true;
                     } // else netd is behind: the frame is dropped and the slot goes back to the MAC
@@ -412,6 +420,7 @@ pub fn net_driver() -> ! {
             // frames the MAC has sent: the completions of netd's `OP_TX`
             while g.tx_head != g.tx_tail && g.des(TX_DESC, g.tx_head, 3) & OWN == 0 {
                 g.finish_tx(g.tx_slot[g.tx_head] as usize);
+                g.n_sent += 1;
                 news = true;
                 g.tx_head = (g.tx_head + 1) % NTXD;
             }
@@ -441,6 +450,7 @@ pub fn net_driver() -> ! {
                         g.tx_slot[t] = slot as u16;
                         g.tx_busy[slot] = true;
                         g.tx_inflight += 1;
+                        g.n_tx += 1;
                         g.desc_w(TX_DESC, t, [g.bufs_pa + off as u32, 0, len as u32 | IOC, OWN | FD | LD | len as u32]);
                         g.tx_tail = (t + 1) % NTXD;
                         sent = true;
@@ -478,10 +488,26 @@ pub fn net_driver() -> ! {
                 }
             }
         }
+        if now_status(&mut g) {
+            println!("[net] status: link {}, taken from netd {}, sent by the MAC {}, received {}; DMA status {:#x}, TX tail {} head {}", g.up, g.n_tx, g.n_sent, g.n_rx, g.r(DMA_STATUS), g.tx_tail, g.tx_head);
+            // (the MAC's own view: the transmit queue's debug word, the MAC debug word, and the statistics counters: frames sent, underflows, frames received, CRC errors)
+            println!("[net] MAC: MTL_TXQ0_DEBUG {:#x} MAC_DEBUG {:#x} tx frames {} underflow {} rx frames {} crc errors {} MAC_CONFIG {:#x} DMA_TX_CTRL {:#x}", g.r(0xd08), g.r(0x114), g.r(0x718), g.r(0x748), g.r(0x780), g.r(0x794), g.r(MAC_CONFIG), g.r(DMA_TX_CTRL));
+        }
         let now = ticks();
         if news || now != last_event {
             last_event = now;
             let _ = send(0, [NET_EVENT, g.srv.cq.space().map_or(0, |s| (dring::ENTRIES - s) as u64), 0]);
         }
     }
+}
+
+/// True about every 5 seconds (500 ticks), while something is going on: a status line for the serial console.
+fn now_status(g: &mut Gmac) -> bool {
+    static LAST: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+    let t = ticks();
+    if t.wrapping_sub(LAST.load(core::sync::atomic::Ordering::Relaxed)) >= 500 {
+        LAST.store(t, core::sync::atomic::Ordering::Relaxed);
+        return g.n_tx + g.n_rx != 0 || g.up;
+    }
+    false
 }
