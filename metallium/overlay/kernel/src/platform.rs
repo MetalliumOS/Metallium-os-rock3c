@@ -219,11 +219,6 @@ pub fn coproc_start(_id: u64) -> i64 {
     crate::syscall::E_NOSYS
 }
 
-/// This board has no backlight the kernel can set.
-pub fn set_backlight(_percent: u32) -> bool {
-    false
-}
-
 /// Whether the firmware knows a core `core` (PSCI AFFINITY_INFO answers INVALID_PARAMETERS for one that does not exist).
 pub fn psci_core_exists(core: usize) -> bool {
     let r: i64;
