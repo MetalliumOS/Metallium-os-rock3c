@@ -214,6 +214,11 @@ pub fn reboot_bootloader() {
     psci_power(true);
 }
 
+/// This board has no coprocessor to start (`COPROC_START`).
+pub fn coproc_start(_id: u64) -> i64 {
+    crate::syscall::E_NOSYS
+}
+
 /// This board has no backlight the kernel can set.
 pub fn set_backlight(_percent: u32) -> bool {
     false
