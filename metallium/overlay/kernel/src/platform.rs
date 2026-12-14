@@ -219,6 +219,11 @@ pub fn coproc_start(_role: u8, _id: u64) -> i64 {
     crate::syscall::E_NOSYS
 }
 
+/// No secure side to hand memory to either.
+pub fn mem_assign(_pa: u64, _len: u64, _src: u32, _dest: u32, _perm: u32) -> i64 {
+    crate::syscall::E_NOSYS
+}
+
 /// No IOMMU a driver needs set up either.
 pub fn iommu_setup(_device: u64, _op: u64) -> i64 {
     crate::syscall::E_NOSYS
