@@ -1,6 +1,6 @@
 # ROCK 3C port plan
 
-Goal: boot Metallium-OS on a ROCK 3C, see its display on a TV over HDMI, measure performance vs QEMU.
+Goal: boot MetalliumOS on a ROCK 3C, see its display on a TV over HDMI, measure performance vs QEMU.
 
 ## Boot chain
 BootROM -> `idbloader.img` (DDR blob + U-Boot SPL) -> `u-boot.itb` (U-Boot proper + BL31) -> `booti`

@@ -1,4 +1,4 @@
-> **Note:** these notes are the board's measured facts and driver findings. The old GUI that ran on the board during bring-up (a taskbar desktop, later GlieseWM) is gone from the project; its parts were cut from this file. The desktop now is [Eclipse-shell](https://github.com/MetalliumOS/Eclipse-shell).
+> **Note:** these notes are the board's measured facts and driver findings. The old GUI that ran on the board during bring-up (a taskbar desktop, later GlieseWM) is gone from the project; its parts were cut from this file. The desktop now is [Metallium-window-service](https://github.com/MetalliumOS/Metallium-window-service) (it replaced the earlier Eclipse-shell, which is retired).
 
 # ROCK 3C: measured facts (first boot, 2026-11-14)
 
@@ -200,7 +200,7 @@ The wall clock is lost at power-off (set again at the next boot once the network
 - The fork follows the parent tree's disk layout 4 (system partition 6 MiB, data from sector 13312: `storage.rs` `ROFS_SECTORS` / `LFS_BASE`, `main.rs` `LFS_FIRST`, loader `MAX_FILE` 8 MiB, program manager heap 4096 pages). The persisted /data region's marker records `LFS_FIRST`, so the old region on the eMMC is reinitialised once from the new disk image (settings reset).
 - `kloader` takes a disk image before the kernel: frame "MDSK", size, checksum, payload (acknowledged per 512 bytes) goes to 0x0600_1000 with a record at 0x0600_0000 (`fdt::initrd` prefers it, and `obj.rs` clears the record once the RAM disk is copied, so a later standalone boot uses the card's disk). `metallium-load.py --disk FILE` sends it; `--bootstrap` first sends the kernel alone (a running kernel that predates MDSK cannot take a disk), then the disk and kernel again to the new kernel's own window. 12 MiB takes about 2.5 minutes. Nothing is written to the eMMC or SD card: a power cycle goes back to the stored system.
 
-## boot-03 (2026-11-20): Metallium-OS with a desktop on the board (`metallium/logs/boot-03-gliesewm-on-board.txt`)
+## boot-03 (2026-11-20): MetalliumOS with a desktop on the board (`metallium/logs/boot-03-gliesewm-on-board.txt`)
 The overlay was brought up to the general tree of that day (device-tree contract: `kmain(dtb)`, per-core stacks from RAM, new platform hooks, 16-bit object ids,
 session pages that scale with the task slots; see `docs/BOARD-SYNC.md` in [Metallium-kernel](https://github.com/MetalliumOS/Metallium-kernel/blob/main/docs/BOARD-SYNC.md)) and a desktop linked in
 (`DESKTOP=<its repository> scripts/build-metallium.sh`, after `make desktop-lib desktop-programs disk DESKTOP=<it>` in the general tree for the library and the disk image).

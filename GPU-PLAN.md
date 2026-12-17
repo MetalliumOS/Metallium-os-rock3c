@@ -1,6 +1,6 @@
 # GPU 3D plan: Mali-G52 2EE (Bifrost) on the RK3566
 
-Goal: 3D rendering on the ROCK 3C from Metallium-OS, with a full stack: kernel-side bring-up, MMU and job submission,
+Goal: 3D rendering on the ROCK 3C from MetalliumOS, with a full stack: kernel-side bring-up, MMU and job submission,
 and a user-space renderer with a shader compiler. Licence: this repository is GPL-2.0-only, so the code may be ported from Linux
 `drivers/gpu/drm/panfrost` (GPL-2.0) and Mesa `src/panfrost` (MIT). List every ported file in `PROVENANCE-ROCK3C.md`.
 
@@ -45,5 +45,5 @@ leaves PD_GPU on and the clocks ungated, what GPU_ID reads, and the SHADER/TILER
 
 ## Rules
 - Every step that touches hardware is checked on the board with the serial console and logged; no claims from QEMU.
-- Code goes in `metallium/overlay/`; nothing returns to the general Metallium-OS tree (GPL boundary, see `README.md`).
+- Code goes in `metallium/overlay/`; nothing returns to the general MetalliumOS tree (GPL boundary, see `README.md`).
 - Host-testable parts (page-table builder, descriptor packing, compiler) live in a separate crate with `cargo test`.
