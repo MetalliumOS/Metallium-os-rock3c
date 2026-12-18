@@ -220,7 +220,7 @@ pub fn coproc_start(_role: u8, _id: u64) -> i64 {
 }
 
 /// No secure side to hand memory to either.
-pub fn mem_assign(_pa: u64, _len: u64, _srcs: [u32; 2], _dests: [(u32, u32); 2]) -> i64 {
+pub fn mem_assign(_pa: u64, _len: u64, _srcs: [u32; 2], _dests: [(u32, u32); 3]) -> i64 {
     crate::syscall::E_NOSYS
 }
 
